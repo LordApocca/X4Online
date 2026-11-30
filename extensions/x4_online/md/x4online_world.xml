@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_World" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $relSent = 0, $relApplied = 0, $sowSent = 0, $sowApplied = 0 ]" />
+        </do_if>
+        <do_if value="not Globals.$stats.$sowReset?">
+          <set_value name="Globals.$stats.$sowReset" exact="0" />
+        </do_if>
+        <do_if value="not Globals.$sowWant?">
+          <set_value name="Globals.$sowWant" exact="table[]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <cue name="Rel_Changed" instantiate="true">
+      <conditions>
+        <event_faction_relation_changed />
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p1">
+          <param name="f" value="event.param" />
+        </run_actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p2">
+          <param name="f" value="event.param2" />
+        </run_actions>
+        <do_if value="not $p1 and not $p2">
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'rel', $data = table[ $a = event.param.id, $b = event.param2.id, $v = event.param.relationto.{event.param2} ] ]" />
+          <set_value name="Globals.$stats.$relSent" operation="add" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Host_Value" purpose="run_actions">
+      <params>
+        <param name="a" />
+        <param name="b" />
+        <param name="v" />
+      </params>
+      <actions>
+        <do_if value="not Globals.$hostRel?">
+          <set_value name="Globals.$hostRel" exact="table[]" />
+        </do_if>
+        <set_value name="Globals.$hostRel.{'$' + $a.id + '|' + $b.id}" exact="$v" />
+        <set_value name="Globals.$hostRel.{'$' + $b.id + '|' + $a.id}" exact="$v" />
+      </actions>
+    </library>
+
+    <cue name="Report_Npc_Rel" instantiate="true">
+      <conditions>
+        <event_faction_relation_changed />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner'" />
+        <check_value value="not md.X4Online_Join.Globals.$quietUntil? or player.age gt md.X4Online_Join.Globals.$quietUntil" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p1">
+          <param name="f" value="event.param" />
+        </run_actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p2">
+          <param name="f" value="event.param2" />
+        </run_actions>
+        <do_if value="not $p1 and not $p2">
+          <set_value name="$v" exact="event.param.relationto.{event.param2}" />
+          <set_value name="$key" exact="'$' + event.param.id + '|' + event.param2.id" />
+          <set_value name="$known" exact="Globals.$hostRel? and Globals.$hostRel.{$key}?" />
+          <do_if value="not $known or [$v - Globals.$hostRel.{$key}, Globals.$hostRel.{$key} - $v].max gt 0.0001">
+            <run_actions ref="md.X4Online_Rules.Host_Slot" result="$host" />
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'reln', $data = table[ $a = event.param.id, $b = event.param2.id, $v = $v ] ]" />
+            <do_if value="Globals.$stats.$relnOut?">
+              <set_value name="Globals.$stats.$relnOut" operation="add" />
+            </do_if>
+            <do_else>
+              <set_value name="Globals.$stats.$relnOut" exact="1" />
+            </do_else>
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Reln" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'reln' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$a" exact="faction.{event.param.$data.$a}" />
+        <set_value name="$b" exact="faction.{event.param.$data.$b}" />
+        <set_value name="$r" exact="'refused: unknown faction'" />
+        <do_if value="$a and $b">
+          <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p1">
+            <param name="f" value="$a" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$p2">
+            <param name="f" value="$b" />
+          </run_actions>
+          <do_if value="$p1 or $p2">
+            <set_value name="$r" exact="'refused: a player faction (record dip)'" />
+          </do_if>
+          <do_elseif value="$a.isrelationlocked or $b.isrelationlocked">
+            <set_value name="$r" exact="'refused: locked by the story'" />
+          </do_elseif>
+          <do_else>
+            <set_faction_relation faction="$a" otherfaction="$b" value="event.param.$data.$v" />
+            <set_value name="$r" exact="'applied'" />
+            <do_if value="Globals.$stats.$relnIn?">
+              <set_value name="Globals.$stats.$relnIn" operation="add" />
+            </do_if>
+            <do_else>
+              <set_value name="Globals.$stats.$relnIn" exact="1" />
+            </do_else>
+          </do_else>
+        </do_if>
+        <debug_text text="'[X4Online] diplomacy between NPC factions from slot %s: %s / %s = %s: %s'.[event.param.$from, event.param.$data.$a, event.param.$data.$b, event.param.$data.$v, $r]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="On_Rel" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'rel' and md.X4Online.Globals.$role != 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$a" exact="faction.{event.param.$data.$a}" />
+        <set_value name="$b" exact="faction.{event.param.$data.$b}" />
+        <do_if value="$a and $b">
+          <run_actions ref="Host_Value">
+            <param name="a" value="$a" />
+            <param name="b" value="$b" />
+            <param name="v" value="event.param.$data.$v" />
+          </run_actions>
+          <set_value name="$la" exact="$a.isrelationlocked" />
+          <do_if value="$la">
+            <set_faction_relation_locked faction="$a" locked="false" />
+          </do_if>
+          <set_faction_relation faction="$a" otherfaction="$b" value="event.param.$data.$v" />
+          <do_if value="$la">
+            <set_faction_relation_locked faction="$a" locked="true" />
+          </do_if>
+          <set_value name="Globals.$stats.$relApplied" operation="add" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Sector_Owner_Changed" instantiate="true">
+      <conditions>
+        <event_contained_sector_changed_owner space="player.galaxy" />
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Sync.Push">
+          <param name="kind" value="'sector'" />
+          <param name="o" value="event.param" />
+          <param name="id" value="event.param.macro.id" />
+          <param name="p" value="'ow'" />
+        </run_actions>
+        <set_value name="Globals.$stats.$sowSent" operation="add" />
+      </actions>
+    </cue>
+
+    <library name="Apply_Sector_Owner" purpose="run_actions">
+      <params>
+        <param name="s" />
+        <param name="o" />
+      </params>
+      <actions>
+        <do_if value="not @$s.exists or not $o">
+          <return value="false" />
+        </do_if>
+        <set_value name="Globals.$sowWant.{$s}" exact="$o" />
+        <do_if value="$s.owner == $o">
+          <return value="false" />
+        </do_if>
+        <set_value name="$was" exact="$s.owner" />
+        <set_owner object="$s" faction="$o" />
+        <set_value name="Globals.$stats.$sowApplied" operation="add" />
+        <debug_text text="'[X4Online] world: %s owner %s -> %s, reads %s right after'.[$s.knownname, @$was.id, $o.id, @$s.owner.id]" filter="general" />
+        <signal_cue_instantly cue="Sow_Recheck" param="table[ $s = $s, $o = $o, $n = 1 ]" />
+        <return value="true" />
+      </actions>
+    </library>
+
+    <cue name="Sow_Changed" instantiate="true">
+      <conditions>
+        <event_contained_sector_changed_owner space="player.galaxy" />
+        <check_value value="md.X4Online.Globals.$role? and md.X4Online.Globals.$role != 'host' and md.X4Online.Globals.$role != 'none' and Globals.$sowWant? and Globals.$sowWant.{event.param}? and event.param2 != Globals.$sowWant.{event.param}" />
+      </conditions>
+      <actions>
+        <set_value name="$s" exact="event.param" />
+        <set_value name="$o" exact="Globals.$sowWant.{$s}" />
+        <debug_text text="'[X4Online] world: %s owner changed to %s here, set back to %s at once'.[$s.knownname, @event.param2.id, $o.id]" filter="general" />
+        <set_owner object="$s" faction="$o" />
+        <set_value name="Globals.$stats.$sowReset" operation="add" />
+      </actions>
+    </cue>
+
+    <cue name="Sow_Recheck" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="1s" />
+      <actions>
+        <set_value name="$s" exact="event.param.$s" />
+        <set_value name="$o" exact="event.param.$o" />
+        <set_value name="$n" exact="event.param.$n" />
+        <set_value name="$k" exact="if event.param.$k? then event.param.$k else 1" />
+        <do_if value="$s.exists and Globals.$sowWant.{$s}? and Globals.$sowWant.{$s} == $o">
+          <do_if value="$s.owner != $o">
+            <do_if value="$n lt 5">
+              <debug_text text="'[X4Online] world: %s owner went back to %s, set to %s again (%s, check %s)'.[$s.knownname, @$s.owner.id, $o.id, $n, $k]" filter="general" />
+              <set_owner object="$s" faction="$o" />
+              <set_value name="Globals.$stats.$sowReset" operation="add" />
+              <set_value name="$n" exact="$n + 1" />
+            </do_if>
+            <do_else>
+              <debug_text text="'[X4Online] world: =ERROR= %s owner keeps going back to %s after %s tries to set %s'.[$s.knownname, @$s.owner.id, $n, $o.id]" filter="general" />
+              <set_value name="$k" exact="10" />
+            </do_else>
+          </do_if>
+          <do_if value="$k lt 10">
+            <signal_cue_instantly cue="Sow_Recheck.staticbase" param="table[ $s = $s, $o = $o, $n = $n, $k = $k + 1 ]" />
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Npc_Factions" purpose="run_actions">
+      <actions>
+        <get_factions_by_tag result="$f" tag="tag.economic" />
+        <do_for_each name="$o" in="[faction.xenon, faction.khaak, faction.scaleplate]">
+          <do_if value="$f.indexof.{$o} == 0">
+            <append_to_list name="$f" exact="$o" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$out" exact="[]" />
+        <do_for_each name="$x" in="$f">
+          <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$pf">
+            <param name="f" value="$x" />
+          </run_actions>
+          <do_if value="not $pf">
+            <append_to_list name="$out" exact="$x" />
+          </do_if>
+        </do_for_each>
+        <return value="$out" />
+      </actions>
+    </library>
+
+    <cue name="Resync_Ask" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="md.X4Online.Globals.$role? and @md.X4Online.Globals.$role == 'joiner' and @player.sector and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot" />
+        <check_value value="player.sector != @Globals.$rsSector or (global.$X4O_ResendAt? and (not Globals.$rsRoundAt? or Globals.$rsRoundAt lt global.$X4O_ResendAt))" />
+      </conditions>
+      <actions>
+        <set_value name="$all" exact="global.$X4O_ResendAt? and (not Globals.$rsRoundAt? or Globals.$rsRoundAt lt global.$X4O_ResendAt)" />
+        <do_if value="$all">
+          <set_value name="Globals.$rsRoundAt" exact="player.age" />
+        </do_if>
+        <set_value name="Globals.$rsSector" exact="player.sector" />
+        <set_value name="Globals.$rsAsked" exact="table[ $s = player.sector, $at = player.age, $all = $all ]" />
+        <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 1, $channel = 'rsq', $data = table[ $s = player.sector.macro.id ] ]" />
+        <set_value name="Globals.$stats.$rsAsked" exact="@Globals.$stats.$rsAsked + 1" />
+      </actions>
+    </cue>
+
+    <cue name="On_Rsq" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'rsq' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Authority.Sector_Of" result="$s">
+          <param name="id" value="event.param.$data.$s" />
+        </run_actions>
+        <do_if value="$s">
+          <find_station name="$stations" space="$s" multiple="true" checkoperational="false" />
+          <set_value name="$st" exact="[]" />
+          <do_for_each name="$x" in="$stations">
+            <append_to_list name="$st" exact="[$x.idcode, $x.macro.id, if $x.owner then $x.owner.id else '']" />
+          </do_for_each>
+          <run_actions ref="Npc_Factions" result="$f" />
+          <set_value name="$r" exact="[]" />
+          <do_for_each name="$a" in="$f">
+            <do_for_each name="$b" in="$f">
+              <do_if value="$a != $b">
+                <append_to_list name="$r" exact="[$a.id, $b.id, $a.relationto.{$b}]" />
+              </do_if>
+            </do_for_each>
+          </do_for_each>
+          <set_value name="$out" exact="table[ $s = $s.macro.id, $st = $st, $r = $r ]" />
+          <run_actions ref="md.X4Online_Sync.Push">
+            <param name="kind" value="'sector'" />
+            <param name="o" value="$s" />
+            <param name="id" value="$s.macro.id" />
+            <param name="whole" value="true" />
+          </run_actions>
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = event.param.$from, $channel = 'rss', $data = $out ]" />
+          <set_value name="Globals.$stats.$rsSent" exact="@Globals.$stats.$rsSent + 1" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Rss" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'rss' and md.X4Online.Globals.$role != 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$sts" exact="if typeof @$q.$st == datatype.list then $q.$st else []" />
+        <set_value name="$rels" exact="if typeof @$q.$r == datatype.list then $q.$r else []" />
+        <run_actions ref="md.X4Online_Authority.Sector_Of" result="$s">
+          <param name="id" value="$q.$s" />
+        </run_actions>
+        <set_value name="$stFixed" exact="0" />
+        <set_value name="$rel" exact="0" />
+        <do_if value="$s">
+          <find_station name="$mine" space="$s" multiple="true" checkoperational="false" />
+          <set_value name="$byCode" exact="table[]" />
+          <do_for_each name="$x" in="$mine">
+            <set_value name="$byCode.{'$' + $x.idcode + $x.macro.id}" exact="$x" />
+          </do_for_each>
+          <do_for_each name="$e" in="$sts">
+            <set_value name="$x" exact="@$byCode.{'$' + $e.{1} + $e.{2}}" />
+            <run_actions ref="md.X4Online_Authority.Fac_In" result="$xo">
+              <param name="id" value="$e.{3}" />
+              <param name="from" value="event.param.$from" />
+            </run_actions>
+            <set_value name="$xo" exact="if $e.{3} == '' then faction.ownerless else $xo" />
+            <do_if value="@$x.exists and $xo and $x.owner != $xo and $xo != faction.player and $x.owner != faction.player">
+              <set_owner object="$x" faction="$xo" />
+              <set_value name="$stFixed" operation="add" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_for_each name="$e" in="$rels">
+          <set_value name="$a" exact="faction.{$e.{1}}" />
+          <set_value name="$b" exact="faction.{$e.{2}}" />
+          <do_if value="$a and $b">
+            <set_value name="$d" exact="$a.relationto.{$b} - $e.{3}" />
+            <do_if value="$d gt 0.001 or $d lt -0.001">
+              <run_actions ref="Host_Value">
+                <param name="a" value="$a" />
+                <param name="b" value="$b" />
+                <param name="v" value="$e.{3}" />
+              </run_actions>
+              <set_value name="$la" exact="$a.isrelationlocked" />
+              <do_if value="$la">
+                <set_faction_relation_locked faction="$a" locked="false" />
+              </do_if>
+              <set_faction_relation faction="$a" otherfaction="$b" value="$e.{3}" />
+              <do_if value="$la">
+                <set_faction_relation_locked faction="$a" locked="true" />
+              </do_if>
+              <set_value name="$rel" operation="add" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <set_value name="Globals.$rsLast" exact="table[ $s = $s, $asked = @Globals.$rsAsked.$at, $at = player.age, $fixed = $stFixed + $rel, $st = $stFixed, $rel = $rel, $stations = $sts.count, $pairs = $rels.count ]" />
+        <set_value name="Globals.$stats.$rsApplied" exact="@Globals.$stats.$rsApplied + 1" />
+        <do_if value="$stFixed + $rel gt 0">
+          <debug_text text="'[X4Online] world: resync of %s corrected %s of %s stations, %s of %s relations'.[@$s.knownname, $stFixed, $sts.count, $rel, $rels.count]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

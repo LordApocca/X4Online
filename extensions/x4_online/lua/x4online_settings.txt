@@ -1,0 +1,1260 @@
+if X4ONLINE_SETTINGS_LOADED then return end
+X4ONLINE_SETTINGS_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+for _, d in ipairs({
+  "typedef uint64_t UniverseID; typedef int32_t BlacklistID; typedef int32_t TradeRuleID;",
+  "typedef struct { uint32_t nummacros; uint32_t numfactions; } BlacklistCounts;",
+  "typedef struct { uint32_t id; const char* type; const char* name; bool usemacrowhitelist; uint32_t nummacros; const char** macros; bool usefactionwhitelist; uint32_t numfactions; const char** factions; const char* relation; bool hazardous; } BlacklistInfo2;",
+  "typedef struct { uint32_t numfactions; } TradeRuleCounts;",
+  "typedef struct { uint32_t id; const char* name; uint32_t numfactions; const char** factions; bool iswhitelist; } TradeRuleInfo;",
+  "UniverseID GetPlayerID(void);",
+  "BlacklistCounts GetBlacklistInfoCounts(BlacklistID id);",
+  "bool GetBlacklistInfo2(BlacklistInfo2* info, BlacklistID id);",
+  "BlacklistID CreateBlacklist2(BlacklistInfo2 info);",
+  "uint32_t GetNumAllBlacklists(void);",
+  "uint32_t GetAllBlacklists(BlacklistID* result, uint32_t resultlen);",
+  "BlacklistID GetControllableBlacklistID(UniverseID controllableid, const char* listtype, const char* defaultgroup);",
+  "void SetControllableBlacklist(UniverseID controllableid, BlacklistID id, const char* listtype, bool value);",
+  "TradeRuleCounts GetTradeRuleInfoCounts(TradeRuleID id);",
+  "bool GetTradeRuleInfo(TradeRuleInfo* info, TradeRuleID id);",
+  "TradeRuleID CreateTradeRule(TradeRuleInfo info);",
+  "uint32_t GetNumAllTradeRules(void);",
+  "uint32_t GetAllTradeRules(TradeRuleID* result, uint32_t resultlen);",
+  "TradeRuleID GetContainerTradeRuleID(UniverseID containerid, const char* ruletype, const char* wareid);",
+  "bool HasContainerOwnTradeRule(UniverseID containerid, const char* ruletype, const char* wareid);",
+  "void SetContainerTradeRule(UniverseID containerid, TradeRuleID id, const char* ruletype, const char* wareid, bool value);",
+  "bool HasShipTradeLoopCargoReservationOverride(UniverseID shipid);",
+  "bool GetShipTradeLoopCargoReservationSetting(UniverseID shipid);",
+  "void SetShipTradeLoopCargoReservationOverride(UniverseID shipid, bool value);",
+  "void RemoveShipTradeLoopCargoReservationOverride(UniverseID shipid);",
+  "typedef struct { float x; float y; float z; float yaw; float pitch; float roll; } UIPosRot;",
+  "UIPosRot GetObjectPositionInSector(UniverseID objectid);",
+  "UniverseID GetContextByClass(UniverseID componentid, const char* classname, bool includeself);",
+  "bool IsComponentClass(UniverseID componentid, const char* classname);",
+  "void SetDockingBayReservation(UniverseID dockingbayid, double duration);",
+  "typedef struct { UniverseID contextid; const char* path; const char* group; } UpgradeGroup2;",
+  "typedef struct { const char* id; const char* name; const char* description; uint32_t numresponses; const char* defaultresponse; bool ask; } SignalInfo;",
+  "uint32_t GetNumUpgradeGroups(UniverseID destructibleid, const char* macroname);",
+  "uint32_t GetUpgradeGroups2(UpgradeGroup2* result, uint32_t resultlen, UniverseID destructibleid, const char* macroname);",
+  "const char* GetTurretGroupMode2(UniverseID defensibleid, UniverseID contextid, const char* path, const char* group);",
+  "bool IsTurretGroupArmed(UniverseID defensibleid, UniverseID contextid, const char* path, const char* group);",
+  "void SetTurretGroupMode2(UniverseID defensibleid, UniverseID contextid, const char* path, const char* group, const char* mode);",
+  "void SetTurretGroupArmed(UniverseID defensibleid, UniverseID contextid, const char* path, const char* group, bool arm);",
+  "const char* GetCurrentDroneMode(UniverseID defensibleid, const char* dronetype);",
+  "bool IsDroneTypeArmed(UniverseID defensibleid, const char* dronetype);",
+  "void SetDroneMode(UniverseID defensibleid, const char* dronetype, const char* mode);",
+  "void SetDroneTypeArmed(UniverseID defensibleid, const char* dronetype, bool arm);",
+  "uint32_t GetNumStoredUnits(UniverseID defensibleid, const char* cat, bool virtualammo);",
+  "uint32_t GetNumAllSignals(void);",
+  "uint32_t GetAllSignals(SignalInfo* result, uint32_t resultlen);",
+  "const char* GetDefaultResponseToSignalForControllable(const char* signalid, UniverseID controllableid);",
+  "bool GetAskToSignalForControllable(const char* signalid, UniverseID controllableid);",
+  "bool SetDefaultResponseToSignalForControllable(const char* newresponse, bool ask, const char* signalid, UniverseID controllableid);",
+  "float GetDefensibleLoadoutLevel(UniverseID defensibleid);",
+  "void SetDefensibleLoadoutLevel(UniverseID defensibleid, float value);",
+  "uint32_t GetDefensibleActiveWeaponGroup(UniverseID defensibleid, bool primary);",
+  "void SetDefensibleActiveWeaponGroup(UniverseID defensibleid, bool primary, uint32_t groupidx);",
+  "typedef int32_t FightRuleID;",
+  "typedef struct { const char* factionid; const char* civiliansetting; const char* militarysetting; } UIFightRuleSetting;",
+  "typedef struct { uint32_t numfactions; } FightRuleCounts;",
+  "typedef struct { FightRuleID id; const char* name; uint32_t numfactions; UIFightRuleSetting* factions; } FightRuleInfo;",
+  "FightRuleCounts GetFightRuleInfoCounts(FightRuleID id);",
+  "bool GetFightRuleInfo(FightRuleInfo* info, FightRuleID id);",
+  "FightRuleID CreateFightRule(FightRuleInfo info);",
+  "uint32_t GetNumAllFightRules(void);",
+  "uint32_t GetAllFightRules(FightRuleID* result, uint32_t resultlen);",
+  "FightRuleID GetControllableFightRuleID(UniverseID controllableid, const char* listtype);",
+  "void SetControllableFightRule(UniverseID controllableid, FightRuleID id, const char* listtype, bool value);",
+  "const char* GetFactionDefaultWeaponMode(const char* factionid);",
+  "void SetFactionDefaultWeaponMode(const char* factionid, const char* weaponmode);",
+  "const char* GetPlayerBuildMethod(void);",
+  "void SetFactionBuildMethod(const char* factionid, const char* buildmethodid);",
+  "typedef struct { const char* file; const char* icon; bool ispersonal; } UILogo;",
+  "typedef struct { const char* shape; const char* name; uint32_t requiredSkill; float radius; bool rollMembers; bool rollFormation; size_t maxShipsPerLine; } UIFormationInfo;",
+  "typedef struct { const char* Name; const char* RawName; const char* Ware; uint32_t Quality; uint32_t Amount; } UIPaintMod;",
+  "const char* GetFleetName(UniverseID controllableid);",
+  "void SetFleetName(UniverseID controllableid, const char* fleetname);",
+  "UILogo GetCurrentFleetLogo(UniverseID controllableid);",
+  "void SetFleetLogo(UniverseID controllableid, UILogo logo);",
+  "UIFormationInfo SetFormationShape(UniverseID objectid, const char* formationshape);",
+  "const char* GetSubordinateGroupAssignment(UniverseID controllableid, int group);",
+  "void SetSubordinateGroupAssignment(UniverseID controllableid, int group, const char* assignment);",
+  "bool ShouldSubordinateGroupAttackOnSight(UniverseID controllableid, int group);",
+  "bool ShouldSubordinateGroupDockAtCommander(UniverseID controllableid, int group);",
+  "bool ShouldSubordinateGroupReinforceFleet(UniverseID controllableid, int group);",
+  "bool ShouldSubordinateGroupRespondToDistressCalls(UniverseID controllableid, int group);",
+  "bool ShouldSubordinateGroupResupplyAtFleet(UniverseID controllableid, int group);",
+  "void SetSubordinateGroupAttackOnSight(UniverseID controllableid, int group, bool value);",
+  "void SetSubordinateGroupDockAtCommander(UniverseID controllableid, int group, bool value);",
+  "void SetSubordinateGroupReinforceFleet(UniverseID controllableid, int group, bool value);",
+  "void SetSubordinateGroupRespondToDistressCalls(UniverseID controllableid, int group, bool value);",
+  "void SetSubordinateGroupResupplyAtFleet(UniverseID controllableid, int group, bool value);",
+  "bool GetInstalledPaintMod(UniverseID objectid, UIPaintMod* paintmod);",
+  "bool InstallPaintMod(UniverseID objectid, const char* wareid, bool useinventory);",
+  "void SetComponentDescription(UniverseID componentid, const char* desc);",
+  "typedef struct { const char* Name; const char* RawName; const char* Ware; } X4OModHead;",
+  "bool GetInstalledEngineMod2(UniverseID objectid, void* enginemod);",
+  "bool GetInstalledShipMod2(UniverseID shipid, void* shipmod);",
+  "bool GetInstalledShieldMod(UniverseID defensibleid, UniverseID contextid, const char* group, void* shieldmod);",
+  "bool GetInstalledGroupedWeaponMod(UniverseID defensibleid, UniverseID contextid, const char* group, void* weaponmod);",
+  "bool InstallEngineMod(UniverseID objectid, const char* wareid);",
+  "bool InstallShipMod(UniverseID shipid, const char* wareid);",
+  "bool InstallShieldMod(UniverseID defensibleid, UniverseID contextid, const char* group, const char* wareid);",
+  "bool InstallGroupedWeaponMod(UniverseID defensibleid, UniverseID contextid, const char* group, const char* wareid);",
+  "void DismantleEngineMod(UniverseID objectid);",
+  "void DismantleShipMod(UniverseID shipid);",
+  "void DismantleShieldMod(UniverseID defensibleid, UniverseID contextid, const char* group);",
+  "void DismantleGroupedWeaponMod(UniverseID defensibleid, UniverseID contextid, const char* group);",
+  "size_t GetNumUpgradeSlots(UniverseID destructibleid, const char* macroname, const char* upgradetypename);",
+  "UniverseID GetUpgradeSlotCurrentComponent(UniverseID destructibleid, const char* upgradetypename, size_t slot);",
+  "bool GetInstalledWeaponMod(UniverseID weaponid, void* weaponmod);",
+  "bool InstallWeaponMod(UniverseID weaponid, const char* wareid);",
+  "void DismantleWeaponMod(UniverseID weaponid);",
+  "uint32_t GetNumWares(const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);",
+  "uint32_t GetWares(const char** result, uint32_t resultlen, const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);",
+  "uint32_t GetNumIllegalToFactions(const char* wareid);",
+  "uint32_t GetIllegalToFactions(const char** result, uint32_t resultlen, const char* wareid);",
+  "void SellPlayerShip(UniverseID shipid, UniverseID shipyardid);",
+}) do pcall(ffi.cdef, d) end
+local C = ffi.C
+
+local S = { sent = {}, copies = nil, pending = {}, n = 0, stats = { scans = 0, sent = 0, got = 0, applied = 0, missing = 0, made = 0 } }
+X4OnlineSettings = S
+
+X.rates = X.rates or function(R)
+  local now = type(getElapsedTime) == "function" and getElapsedTime() or 0
+  if now < (R.__at or 0) then return end
+  R.__at = now + 1
+  local ok, t = pcall(function() return GetNPCBlackboard(X.playerEntity(), "$x4o_rates") end)
+  if not ok or type(t) ~= "table" then return end
+  for k in pairs(R) do
+    if k ~= "__at" then
+      local v = t["$" .. k]
+      if v == nil then v = t[k] end
+      if type(v) == "number" then R[k] = v end
+    end
+  end
+  return true
+end
+S.R = { setResend = 60, defaultsResend = 300, bayEvery = 4 }
+local BL_TYPES = { "sectortravel", "sectoractivity", "objectactivity" }
+local TR_TYPES = { "buy", "sell" }
+
+local function f(r, k)
+  if type(r) ~= "table" then return nil end
+  local v = r[k]
+  if v == nil then v = r["$" .. k] end
+  return v
+end
+
+local function board(key)
+  local ok, v = pcall(function() return GetNPCBlackboard(ConvertStringTo64Bit(tostring(C.GetPlayerID())), key) end)
+  return ok and v or nil
+end
+
+local function id64(c)
+  if c == nil or c == 0 then return 0 end
+  local ok, v = pcall(ConvertStringTo64Bit, tostring(c))
+  return ok and v or 0
+end
+
+local function live(id)
+  if id == nil or id == 0 then return false end
+  local ok, v = pcall(IsValidComponent, ConvertStringToLuaID(tostring(id)))
+  return (ok and v) and true or false
+end
+
+local function strings(arr, n)
+  local out = X.wire.array({})
+  for j = 0, n - 1 do out[#out + 1] = ffi.string(arr[j]) end
+  table.sort(out)
+  return out
+end
+
+function S.blacklistDef(id)
+  if not id or id <= 0 then return nil end
+  local counts = C.GetBlacklistInfoCounts(id)
+  local buf = ffi.new("BlacklistInfo2")
+  local macros = ffi.new("const char*[?]", math.max(1, counts.nummacros))
+  local factions = ffi.new("const char*[?]", math.max(1, counts.numfactions))
+  buf.nummacros, buf.macros, buf.numfactions, buf.factions = counts.nummacros, macros, counts.numfactions, factions
+  if not C.GetBlacklistInfo2(buf, id) then return nil end
+  return { type = ffi.string(buf.type), name = ffi.string(buf.name), mw = buf.usemacrowhitelist, macros = strings(buf.macros, buf.nummacros),
+    fw = buf.usefactionwhitelist, factions = strings(buf.factions, buf.numfactions), rel = ffi.string(buf.relation), hz = buf.hazardous }
+end
+
+function S.tradeRuleDef(id)
+  if not id or id <= 0 then return nil end
+  local counts = C.GetTradeRuleInfoCounts(id)
+  local buf = ffi.new("TradeRuleInfo")
+  local factions = ffi.new("const char*[?]", math.max(1, counts.numfactions))
+  buf.numfactions, buf.factions = counts.numfactions, factions
+  if not C.GetTradeRuleInfo(buf, id) then return nil end
+  return { name = ffi.string(buf.name), factions = strings(buf.factions, buf.numfactions), white = buf.iswhitelist }
+end
+
+function S.fightRuleDef(id)
+  if not id or id <= 0 then return nil end
+  local counts = C.GetFightRuleInfoCounts(id)
+  local buf = ffi.new("FightRuleInfo")
+  local fs = ffi.new("UIFightRuleSetting[?]", math.max(1, counts.numfactions))
+  buf.numfactions, buf.factions = counts.numfactions, fs
+  if not C.GetFightRuleInfo(buf, id) then return nil end
+  local s = X.wire.array({})
+  for j = 0, buf.numfactions - 1 do
+    local e = buf.factions[j]
+    s[#s + 1] = ffi.string(e.factionid) .. "|" .. ffi.string(e.civiliansetting) .. "|" .. ffi.string(e.militarysetting)
+  end
+  table.sort(s)
+  return { name = ffi.string(buf.name), s = s }
+end
+
+local DRONES = { "defence", "transport", "build", "repair" }
+local SUBGROUPS = 10
+local signalIds
+local function signals()
+  if signalIds then return signalIds end
+  signalIds = {}
+  local n = C.GetNumAllSignals()
+  local buf = ffi.new("SignalInfo[?]", math.max(1, n))
+  n = C.GetAllSignals(buf, n)
+  for i = 0, n - 1 do signalIds[#signalIds + 1] = ffi.string(buf[i].id) end
+  return signalIds
+end
+local function cs(p) return p ~= nil and ffi.string(p) or "" end
+local function round2(x) return math.floor(x * 100 + 0.5) / 100 end
+
+local function modWare(get)
+  local buf = ffi.new("uint8_t[1024]")
+  if not get(ffi.cast("void*", buf)) then return "" end
+  return cs(ffi.cast("X4OModHead*", buf).Ware)
+end
+
+local function groupsOf(ship)
+  local out = {}
+  local n = C.GetNumUpgradeGroups(ship, "")
+  if n == 0 then return out end
+  local buf = ffi.new("UpgradeGroup2[?]", n)
+  n = C.GetUpgradeGroups2(buf, n, ship, "")
+  for i = 0, n - 1 do
+    local g = { ctx = buf[i].contextid, path = cs(buf[i].path), group = cs(buf[i].group) }
+    out[g.path .. "|" .. g.group] = g
+  end
+  return out
+end
+
+function S.combatOf(ship)
+  local c = { tg = {}, dr = {}, rs = {}, ll = round2(C.GetDefensibleLoadoutLevel(ship)),
+    wg1 = C.GetDefensibleActiveWeaponGroup(ship, true), wg2 = C.GetDefensibleActiveWeaponGroup(ship, false) }
+  for key, g in pairs(groupsOf(ship)) do
+    local m = cs(C.GetTurretGroupMode2(ship, g.ctx, g.path, g.group))
+    if m ~= "" then c.tg[key] = { m = m, a = C.IsTurretGroupArmed(ship, g.ctx, g.path, g.group) } end
+  end
+  for _, d in ipairs(DRONES) do
+    if C.GetNumStoredUnits(ship, d, false) > 0 then c.dr[d] = { m = cs(C.GetCurrentDroneMode(ship, d)), a = C.IsDroneTypeArmed(ship, d) } end
+  end
+  for _, sig in ipairs(signals()) do
+    c.rs[sig] = { r = cs(C.GetDefaultResponseToSignalForControllable(sig, ship)), a = C.GetAskToSignalForControllable(sig, ship) }
+  end
+  c.fr = S.fightRuleDef(C.GetControllableFightRuleID(ship, "attack")) or 0
+  local owner = GetComponentData(ship, "owner")
+  c.dwm = owner and cs(C.GetFactionDefaultWeaponMode(owner)) or ""
+  local lg = C.GetCurrentFleetLogo(ship)
+  c.fl = { fn = cs(C.GetFleetName(ship)), lf = cs(lg.file), li = cs(lg.icon), lp = lg.ispersonal,
+    fm = tostring(GetComponentData(ship, "formation") or ""), sg = {} }
+  for g = 1, SUBGROUPS do
+    c.fl.sg["g" .. g] = { as = cs(C.GetSubordinateGroupAssignment(ship, g)), ao = C.ShouldSubordinateGroupAttackOnSight(ship, g),
+      dc = C.ShouldSubordinateGroupDockAtCommander(ship, g), rf = C.ShouldSubordinateGroupReinforceFleet(ship, g),
+      rd = C.ShouldSubordinateGroupRespondToDistressCalls(ship, g), rs = C.ShouldSubordinateGroupResupplyAtFleet(ship, g) }
+  end
+  local pm = ffi.new("UIPaintMod")
+  c.dt = { ds = tostring(GetComponentData(ship, "description") or ""), pm = C.GetInstalledPaintMod(ship, pm) and cs(pm.Ware) or "",
+    en = modWare(function(b) return C.GetInstalledEngineMod2(ship, b) end),
+    sm = modWare(function(b) return C.GetInstalledShipMod2(ship, b) end), sh = {}, wp = {}, pw = {} }
+  for j = 1, tonumber(C.GetNumUpgradeSlots(ship, "", "weapon")) do
+    local wpn = C.GetUpgradeSlotCurrentComponent(ship, "weapon", j)
+    if wpn ~= 0 then c.dt.pw["s" .. j] = modWare(function(b) return C.GetInstalledWeaponMod(wpn, b) end) end
+  end
+  for key, g in pairs(groupsOf(ship)) do
+    c.dt.sh[key] = modWare(function(b) return C.GetInstalledShieldMod(ship, g.ctx, g.group, b) end)
+    c.dt.wp[key] = modWare(function(b) return C.GetInstalledGroupedWeaponMod(ship, g.ctx, g.group, b) end)
+  end
+  c.dt.tl = C.HasShipTradeLoopCargoReservationOverride(ship) and (C.GetShipTradeLoopCargoReservationSetting(ship) and 1 or 0) or -1
+  return c
+end
+
+local economyWares
+local function wares()
+  if economyWares then return economyWares end
+  economyWares = {}
+  local n = C.GetNumWares("economy", false, "", "")
+  local buf = ffi.new("const char*[?]", math.max(1, n))
+  n = C.GetWares(buf, n, "economy", false, "", "")
+  for i = 0, n - 1 do economyWares[#economyWares + 1] = ffi.string(buf[i]) end
+  table.sort(economyWares)
+  return economyWares
+end
+
+local function playerIllegal()
+  local out = X.wire.array({})
+  for _, w in ipairs(wares()) do
+    if GetWareData(w, "playerillegal") then out[#out + 1] = w end
+  end
+  return out
+end
+
+local function illegalTo(w, fid)
+  local n = C.GetNumIllegalToFactions(w)
+  if n == 0 then return false end
+  local buf = ffi.new("const char*[?]", n)
+  n = C.GetIllegalToFactions(buf, n, w)
+  for i = 0, n - 1 do if ffi.string(buf[i]) == fid then return true end end
+  return false
+end
+
+local function settingsOf(ship)
+  local purpose = GetComponentData(ship, "primarypurpose")
+  local group = (purpose == "fight" or purpose == "auxiliary") and "military" or "civilian"
+  local bl, tr = {}, {}
+  for _, t in ipairs(BL_TYPES) do bl[t] = S.blacklistDef(C.GetControllableBlacklistID(ship, t, group)) or 0 end
+  for _, t in ipairs(TR_TYPES) do tr[t] = S.tradeRuleDef(C.GetContainerTradeRuleID(ship, t, "")) or 0 end
+  local ok, c = pcall(S.combatOf, ship)
+  if ok then
+    c.bm = cs(C.GetPlayerBuildMethod())
+    local okI, il = pcall(playerIllegal)
+    if okI then c.il = il end
+  end
+  return { bl = bl, tr = tr, cs = ok and c or nil }
+end
+
+RegisterEvent("X4Online.SettingsScan", function()
+  if not (X.session and (X.session.role == "joiner" or X.session.role == "host") and X.slot) then return end
+  S.stats.scans = S.stats.scans + 1
+  X.rates(S.R)
+  local now = getElapsedTime()
+  local seen = {}
+  local list = board("$x4o_own")
+  if type(list) ~= "table" then return end
+  for _, r in ipairs(list) do
+    local ship, k = id64(f(r, "s")), tostring(f(r, "k") or "")
+    if ship ~= 0 and k ~= "" and live(ship) then
+      seen[k] = true
+      local ok, rec = pcall(settingsOf, ship)
+      if ok then
+        local sig = X.wire.encode(rec)
+        local last = S.sent[k]
+        if not last or last.sig ~= sig or now - last.at > S.R.setResend then
+          rec.k, rec.c, rec.m = k, tostring(f(r, "c") or ""), tostring(f(r, "m") or "")
+          X.netSendRecord(tonumber(f(r, "to")) or 1, "set", rec)
+          S.sent[k] = { sig = sig, at = now }
+          S.stats.sent = S.stats.sent + 1
+        end
+      else
+        DebugError("[X4Online] settings: " .. tostring(rec))
+      end
+    end
+  end
+  for k in pairs(S.sent) do if not seen[k] then S.sent[k] = nil end end
+end)
+
+local function nameOf(slot, name) return string.format("X4O %s: %s", tostring(slot), name) end
+
+local function copies()
+  if S.copies then return S.copies end
+  return X.rawLists(function()
+  S.copies = {}
+  local n = C.GetNumAllBlacklists()
+  local ids = ffi.new("BlacklistID[?]", math.max(1, n))
+  n = C.GetAllBlacklists(ids, n)
+  for i = 0, n - 1 do
+    local d = S.blacklistDef(ids[i])
+    local slot, name = d and d.name:match("^X4O (%d+): (.*)$")
+    if slot then d.name = name; S.copies[slot .. "|bl|" .. X.wire.encode(d)] = ids[i] end
+  end
+  n = C.GetNumAllTradeRules()
+  local rids = ffi.new("TradeRuleID[?]", math.max(1, n))
+  n = C.GetAllTradeRules(rids, n)
+  for i = 0, n - 1 do
+    local d = S.tradeRuleDef(rids[i])
+    local slot, name = d and d.name:match("^X4O (%d+): (.*)$")
+    if slot then d.name = name; S.copies[slot .. "|tr|" .. X.wire.encode(d)] = rids[i] end
+  end
+  n = C.GetNumAllFightRules()
+  local fids = ffi.new("FightRuleID[?]", math.max(1, n))
+  n = C.GetAllFightRules(fids, n)
+  for i = 0, n - 1 do
+    local d = S.fightRuleDef(fids[i])
+    local slot, name = d and d.name:match("^X4O (%d+): (.*)$")
+    if slot then d.name = name; S.copies[slot .. "|fr|" .. X.wire.encode(d)] = fids[i] end
+  end
+  return S.copies
+  end)
+end
+
+local function list(v)
+  local out = {}
+  if type(v) == "table" then for _, s in ipairs(v) do out[#out + 1] = tostring(s) end end
+  table.sort(out)
+  return out
+end
+
+local function cstrings(t)
+  local arr = ffi.new("const char*[?]", math.max(1, #t))
+  for i, s in ipairs(t) do arr[i - 1] = s end
+  return arr
+end
+
+local function blacklistCopy(slot, d)
+  local def = { type = tostring(f(d, "type") or ""), name = tostring(f(d, "name") or ""), mw = f(d, "mw") == true, macros = X.wire.array(list(f(d, "macros"))),
+    fw = f(d, "fw") == true, factions = X.wire.array(list(f(d, "factions"))), rel = tostring(f(d, "rel") or ""), hz = f(d, "hz") == true }
+  local key = tostring(slot) .. "|bl|" .. X.wire.encode(def)
+  local have = copies()[key]
+  if have then return have end
+  local macros, factions = cstrings(def.macros), cstrings(def.factions)
+  local info = ffi.new("BlacklistInfo2")
+  info.id, info.type, info.name = 0, def.type, nameOf(slot, def.name)
+  info.usemacrowhitelist, info.nummacros, info.macros = def.mw, #def.macros, macros
+  info.usefactionwhitelist, info.numfactions, info.factions = def.fw, #def.factions, factions
+  info.relation, info.hazardous = def.rel, def.hz
+  local id = C.CreateBlacklist2(info)
+  if id and id > 0 then copies()[key] = id; S.stats.made = S.stats.made + 1 end
+  return id
+end
+
+local function tradeRuleCopy(slot, d)
+  local def = { name = tostring(f(d, "name") or ""), factions = X.wire.array(list(f(d, "factions"))), white = f(d, "white") == true }
+  local key = tostring(slot) .. "|tr|" .. X.wire.encode(def)
+  local have = copies()[key]
+  if have then return have end
+  local factions = cstrings(def.factions)
+  local info = ffi.new("TradeRuleInfo")
+  info.id, info.name, info.numfactions, info.factions, info.iswhitelist = 0, nameOf(slot, def.name), #def.factions, factions, def.white
+  local id = C.CreateTradeRule(info)
+  if id and id > 0 then copies()[key] = id; S.stats.made = S.stats.made + 1 end
+  return id
+end
+S.tradeRuleCopy = tradeRuleCopy
+
+local function fightRuleCopy(slot, d)
+  local def = { name = tostring(f(d, "name") or ""), s = X.wire.array(list(f(d, "s"))) }
+  local key = tostring(slot) .. "|fr|" .. X.wire.encode(def)
+  local have = copies()[key]
+  if have then return have end
+  local fs = ffi.new("UIFightRuleSetting[?]", math.max(1, #def.s))
+  local keep = {}
+  for i, e in ipairs(def.s) do
+    local fac, civ, mil = e:match("^([^|]*)|([^|]*)|([^|]*)$")
+    keep[#keep + 1] = { fac or "", civ or "", mil or "" }
+    local k = keep[#keep]
+    fs[i - 1].factionid, fs[i - 1].civiliansetting, fs[i - 1].militarysetting = k[1], k[2], k[3]
+  end
+  local info = ffi.new("FightRuleInfo")
+  local name = nameOf(slot, def.name)
+  info.id, info.name, info.numfactions, info.factions = 0, name, #def.s, fs
+  local id = C.CreateFightRule(info)
+  if id and id > 0 then copies()[key] = id; S.stats.made = S.stats.made + 1 end
+  return id
+end
+
+local function sameRule(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == 0 and b == 0 end
+  return table.concat(list(f(a, "s")), ";") == table.concat(list(f(b, "s")), ";")
+end
+
+local function ruleToMD(n, kind, d)
+  local t = { n = n, kind = kind, has = 0, white = 0 }
+  if type(d) == "table" then
+    t.has, t.white = 1, (f(d, "white") == true) and 1 or 0
+    for _, id in ipairs(list(f(d, "factions"))) do t["f_" .. id] = 1 end
+  end
+  AddUITriggeredEvent("X4Online_Settings", "Rule", t)
+end
+
+local function apply(ship, v, slot, n)
+  local bl, tr = f(v, "bl") or {}, f(v, "tr") or {}
+  for _, t in ipairs(TR_TYPES) do ruleToMD(n, t, f(tr, t)) end
+  for _, t in ipairs(BL_TYPES) do
+    local d = f(bl, t)
+    local id = type(d) == "table" and blacklistCopy(slot, d) or 0
+    if id > 0 then C.SetControllableBlacklist(ship, id, t, true) else C.SetControllableBlacklist(ship, -1, t, false) end
+  end
+  if GetComponentData(ship, "isplayerowned") then
+    for _, t in ipairs(TR_TYPES) do
+      local d = f(tr, t)
+      local id = type(d) == "table" and tradeRuleCopy(slot, d) or 0
+      if id > 0 then C.SetContainerTradeRule(ship, id, t, "", true) else C.SetContainerTradeRule(ship, -1, t, "", false) end
+    end
+  end
+  S.stats.applied = S.stats.applied + 1
+  local want = f(v, "cs")
+  if type(want) == "table" then
+    local groups = groupsOf(ship)
+    for key, e in pairs(f(want, "tg") or {}) do
+      local g = groups[tostring(key):gsub("^%$", "")]
+      if g then
+        C.SetTurretGroupMode2(ship, g.ctx, g.path, g.group, tostring(f(e, "m") or ""))
+        C.SetTurretGroupArmed(ship, g.ctx, g.path, g.group, f(e, "a") == true)
+      end
+    end
+    for d, e in pairs(f(want, "dr") or {}) do
+      d = tostring(d):gsub("^%$", "")
+      local m = tostring(f(e, "m") or "")
+      if m ~= "" then C.SetDroneMode(ship, d, m) end
+      C.SetDroneTypeArmed(ship, d, f(e, "a") == true)
+    end
+    for sig, e in pairs(f(want, "rs") or {}) do
+      sig = tostring(sig):gsub("^%$", "")
+      local r = tostring(f(e, "r") or "")
+      if r ~= "" then C.SetDefaultResponseToSignalForControllable(r, f(e, "a") == true, sig, ship) end
+    end
+    if tonumber(f(want, "ll")) then C.SetDefensibleLoadoutLevel(ship, tonumber(f(want, "ll"))) end
+    if tonumber(f(want, "wg1")) then C.SetDefensibleActiveWeaponGroup(ship, true, tonumber(f(want, "wg1"))) end
+    if tonumber(f(want, "wg2")) then C.SetDefensibleActiveWeaponGroup(ship, false, tonumber(f(want, "wg2"))) end
+    local fr = f(want, "fr")
+    if fr ~= nil then
+      local id = type(fr) == "table" and fightRuleCopy(slot, fr) or 0
+      C.SetControllableFightRule(ship, id > 0 and id or -1, "attack", true)
+    end
+    local owner = GetComponentData(ship, "owner")
+    local dwm, bm = tostring(f(want, "dwm") or ""), tostring(f(want, "bm") or "")
+    if owner and owner ~= "player" then
+      if dwm ~= "" then C.SetFactionDefaultWeaponMode(owner, dwm) end
+      if bm ~= "" then C.SetFactionBuildMethod(owner, bm) end
+    end
+    local il, ilWant = f(want, "il"), {}
+    local ilN, ilHeld, ilSet = 0, 0, 0
+    if type(il) == "table" and owner and owner ~= "player" then
+      for _, w in ipairs(il) do ilWant[tostring(w)] = true end
+      for _, w in ipairs(wares()) do
+        local wantIt = ilWant[w] == true
+        if illegalTo(w, owner) ~= wantIt and X.factionIllegal and X.factionIllegal(ship, w, wantIt) == 1 then ilSet = ilSet + 1 end
+      end
+      for _, w in ipairs(wares()) do
+        ilN = ilN + 1
+        if illegalTo(w, owner) == (ilWant[w] == true) then ilHeld = ilHeld + 1 end
+      end
+    end
+    local before = S.combatOf(ship)
+    local wfl, wdt = f(want, "fl"), f(want, "dt")
+    if type(wfl) == "table" then
+      local function fleetCalls()
+        local fn = tostring(f(wfl, "fn") or "")
+        if fn ~= before.fl.fn then C.SetFleetName(ship, fn) end
+        local lf, li = tostring(f(wfl, "lf") or ""), tostring(f(wfl, "li") or "")
+        if lf ~= "" and (lf ~= before.fl.lf or li ~= before.fl.li) then
+          local logo = ffi.new("UILogo")
+          logo.file, logo.icon, logo.ispersonal = lf, li, f(wfl, "lp") == true
+          C.SetFleetLogo(ship, logo)
+        end
+        local fm = tostring(f(wfl, "fm") or "")
+        if fm ~= "" and fm ~= before.fl.fm then C.SetFormationShape(ship, fm) end
+      end
+      if not (X.asOwner and X.ownerReady and X.ownerReady() and X.asOwner(ship, "controllable", fleetCalls)) then fleetCalls() end
+      local fnk = tostring(f(v, "k") or "")
+      local fnw = tostring(f(wfl, "fn") or "")
+      if fnk ~= "" and X.session and X.session.role == "host" then
+        AddUITriggeredEvent("X4Online_Settings", "FleetName", { k = fnk, fn = fnw, slot = tonumber(slot) or 0 })
+      end
+      for gk, e in pairs(f(wfl, "sg") or {}) do
+        local g = tonumber((tostring(gk):gsub("^%$", ""):gsub("^g", "")))
+        local h = g and before.fl.sg["g" .. g]
+        if h then
+          local as = tostring(f(e, "as") or "")
+          if as ~= "" and as ~= h.as then C.SetSubordinateGroupAssignment(ship, g, as) end
+          if (f(e, "ao") == true) ~= h.ao then C.SetSubordinateGroupAttackOnSight(ship, g, f(e, "ao") == true) end
+          if (f(e, "dc") == true) ~= h.dc then C.SetSubordinateGroupDockAtCommander(ship, g, f(e, "dc") == true) end
+          if (f(e, "rf") == true) ~= h.rf then C.SetSubordinateGroupReinforceFleet(ship, g, f(e, "rf") == true) end
+          if (f(e, "rd") == true) ~= h.rd then C.SetSubordinateGroupRespondToDistressCalls(ship, g, f(e, "rd") == true) end
+          if (f(e, "rs") == true) ~= h.rs then C.SetSubordinateGroupResupplyAtFleet(ship, g, f(e, "rs") == true) end
+        end
+      end
+    end
+    if type(wdt) == "table" then
+      local ds = tostring(f(wdt, "ds") or "")
+      if ds ~= before.dt.ds then C.SetComponentDescription(ship, ds) end
+      local pm = tostring(f(wdt, "pm") or "")
+      if pm ~= "" and pm ~= before.dt.pm then C.InstallPaintMod(ship, pm, false) end
+      local en, sm = tostring(f(wdt, "en") or ""), tostring(f(wdt, "sm") or "")
+      if en ~= before.dt.en then if en ~= "" then C.InstallEngineMod(ship, en) else C.DismantleEngineMod(ship) end end
+      if sm ~= before.dt.sm then if sm ~= "" then C.InstallShipMod(ship, sm) else C.DismantleShipMod(ship) end end
+      local groups = groupsOf(ship)
+      for key, w in pairs(f(wdt, "sh") or {}) do
+        key = tostring(key):gsub("^%$", "")
+        local g, w2 = groups[key], tostring(w or "")
+        if g and w2 ~= (before.dt.sh[key] or "") then
+          if w2 ~= "" then C.InstallShieldMod(ship, g.ctx, g.group, w2) else C.DismantleShieldMod(ship, g.ctx, g.group) end
+        end
+      end
+      for key, w in pairs(f(wdt, "wp") or {}) do
+        key = tostring(key):gsub("^%$", "")
+        local g, w2 = groups[key], tostring(w or "")
+        if g and w2 ~= (before.dt.wp[key] or "") then
+          if w2 ~= "" then C.InstallGroupedWeaponMod(ship, g.ctx, g.group, w2) else C.DismantleGroupedWeaponMod(ship, g.ctx, g.group) end
+        end
+      end
+      for key, w in pairs(f(wdt, "pw") or {}) do
+        key = tostring(key):gsub("^%$", "")
+        local j, w2 = tonumber((key:gsub("^s", ""))), tostring(w or "")
+        local wpn = j and C.GetUpgradeSlotCurrentComponent(ship, "weapon", j) or 0
+        if wpn ~= 0 and before.dt.pw[key] ~= nil and w2 ~= before.dt.pw[key] then
+          if w2 ~= "" then C.InstallWeaponMod(wpn, w2) else C.DismantleWeaponMod(wpn) end
+        end
+      end
+      local tl = tonumber(f(wdt, "tl"))
+      if tl and tl ~= before.dt.tl then
+        local function tlCall()
+          if tl < 0 then C.RemoveShipTradeLoopCargoReservationOverride(ship) else C.SetShipTradeLoopCargoReservationOverride(ship, tl == 1) end
+        end
+        if not (X.asOwner and X.ownerReady and X.ownerReady() and X.asOwner(ship, "controllable", tlCall)) then tlCall() end
+      end
+    end
+    local now = S.combatOf(ship)
+    local cnt, refused = { wn = 0, wh = 0, rn = 0, rh = 0, fn = 0, fh = 0, gn = 0, gh = 0, dn = 0, dh = 0 }, {}
+    local function chk(kind, what, ok)
+      cnt[kind .. "n"] = cnt[kind .. "n"] + 1
+      if ok then cnt[kind .. "h"] = cnt[kind .. "h"] + 1 else refused[#refused + 1] = what end
+    end
+    for key, e in pairs(f(want, "tg") or {}) do
+      key = tostring(key):gsub("^%$", "")
+      local h = now.tg[key]
+      chk("w", "tg." .. key, h and h.m == tostring(f(e, "m")) and h.a == (f(e, "a") == true))
+    end
+    for d, e in pairs(f(want, "dr") or {}) do
+      d = tostring(d):gsub("^%$", "")
+      local h = now.dr[d]
+      chk("w", "dr." .. d, h and h.m == tostring(f(e, "m") or "") and h.a == (f(e, "a") == true))
+    end
+    if tonumber(f(want, "ll")) then chk("w", "ll", math.abs(now.ll - tonumber(f(want, "ll"))) < 0.02) end
+    for sig, e in pairs(f(want, "rs") or {}) do
+      sig = tostring(sig):gsub("^%$", "")
+      local h = now.rs[sig]
+      chk("r", "rs." .. sig, h and h.r == tostring(f(e, "r") or ""))
+    end
+    if fr ~= nil then chk("f", "fr", sameRule(now.fr, fr)) end
+    if dwm ~= "" and owner ~= "player" then chk("f", "dwm", now.dwm == dwm) end
+    if type(wfl) == "table" then
+      chk("g", "fn", now.fl.fn == tostring(f(wfl, "fn") or ""))
+      if tostring(f(wfl, "lf") or "") ~= "" then chk("g", "logo", now.fl.lf == tostring(f(wfl, "lf"))) end
+      if tostring(f(wfl, "fm") or "") ~= "" then chk("g", "fm", now.fl.fm == tostring(f(wfl, "fm"))) end
+      for gk, e in pairs(f(wfl, "sg") or {}) do
+        local g = tonumber((tostring(gk):gsub("^%$", ""):gsub("^g", "")))
+        local h = g and now.fl.sg["g" .. g]
+        if h then
+          chk("g", "sg" .. g, (tostring(f(e, "as") or "") == "" or h.as == tostring(f(e, "as"))) and h.ao == (f(e, "ao") == true)
+            and h.dc == (f(e, "dc") == true) and h.rf == (f(e, "rf") == true) and h.rd == (f(e, "rd") == true) and h.rs == (f(e, "rs") == true))
+        end
+      end
+    end
+    if type(wdt) == "table" then
+      chk("d", "ds", now.dt.ds == tostring(f(wdt, "ds") or ""))
+      if tostring(f(wdt, "pm") or "") ~= "" then chk("d", "pm", now.dt.pm == tostring(f(wdt, "pm"))) end
+      if tostring(f(wdt, "en") or "") ~= "" then chk("d", "en", now.dt.en == tostring(f(wdt, "en"))) end
+      if tostring(f(wdt, "sm") or "") ~= "" then chk("d", "sm", now.dt.sm == tostring(f(wdt, "sm"))) end
+      if tonumber(f(wdt, "tl")) then chk("d", "tl", now.dt.tl == tonumber(f(wdt, "tl"))) end
+      for kind, list in pairs({ sh = f(wdt, "sh") or {}, wp = f(wdt, "wp") or {}, pw = f(wdt, "pw") or {} }) do
+        for key, w in pairs(list) do
+          key = tostring(key):gsub("^%$", "")
+          if tostring(w or "") ~= "" and now.dt[kind][key] ~= nil then chk("d", kind .. "." .. key, now.dt[kind][key] == tostring(w)) end
+        end
+      end
+    end
+    S.combat = S.combat or {}
+    S.combat[tostring(f(v, "k") or "")] = { cnt = cnt, refused = table.concat(refused, " ") }
+    AddUITriggeredEvent("X4Online_Settings", "Combat", { k = tostring(f(v, "k") or ""), wn = cnt.wn, wh = cnt.wh, rn = cnt.rn, rh = cnt.rh,
+      fn = cnt.fn, fh = cnt.fh, frname = type(fr) == "table" and tostring(f(fr, "name") or "") or "", dwm = now.dwm,
+      gn = cnt.gn, gh = cnt.gh, dn = cnt.dn, dh = cnt.dh, fleet = now.fl.fn, fm = now.fl.fm, ao1 = now.fl.sg.g1.ao and 1 or 0,
+      wfn = type(wfl) == "table" and tostring(f(wfl, "fn") or "") or "", wfm = type(wfl) == "table" and tostring(f(wfl, "fm") or "") or "",
+      wlf = type(wfl) == "table" and tostring(f(wfl, "lf") or "") or "", lf = now.fl.lf,
+      iln = ilN, ilh = ilHeld, ils = ilSet, ilw = type(il) == "table" and #il or -1, ilec = ilWant.energycells and 1 or 0,
+      ilechere = owner and owner ~= "player" and (illegalTo("energycells", owner) and 1 or 0) or -1,
+      ds = now.dt.ds:sub(1, 40), pm = now.dt.pm, en = now.dt.en, sm = now.dt.sm, pw1 = now.dt.pw.s1 or "",
+      tl = now.dt.tl, wtl = type(wdt) == "table" and tonumber(f(wdt, "tl")) or -2,
+      refused = table.concat(refused, " "):sub(1, 300) })
+  end
+end
+
+X.onNet("set", function(v, from)
+  if not (X.session and (X.session.role == "host" or X.session.role == "joiner")) then return end
+  S.stats.got = S.stats.got + 1
+  S.n = S.n + 1
+  S.pending[S.n] = { v = v, from = from }
+  S.pending[S.n - 50] = nil
+  AddUITriggeredEvent("X4Online_Settings", "Find", { n = S.n, k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or "") })
+end)
+
+for _, d in ipairs({
+  "void RemoveBlacklist(BlacklistID id);", "void RemoveTradeRule(TradeRuleID id);", "void RemoveFightRule(FightRuleID id);",
+  "void UpdateBlacklist2(BlacklistInfo2 info);", "void UpdateTradeRule(TradeRuleInfo info);", "void UpdateFightRule(FightRuleInfo info);",
+  "bool IsPlayerBlacklistDefault(BlacklistID id, const char* listtype, const char* defaultgroup);",
+  "bool IsPlayerTradeRuleDefault(TradeRuleID id, const char* ruletype);",
+  "bool IsPlayerFightRuleDefault(FightRuleID id, const char* listtype);",
+  "void SetPlayerBlacklistDefault(BlacklistID id, const char* listtype, const char* defaultgroup, bool value);",
+  "void SetPlayerTradeRuleDefault(TradeRuleID id, const char* ruletype, bool value);",
+  "void SetPlayerFightRuleDefault(FightRuleID id, const char* listtype, bool value);",
+}) do pcall(ffi.cdef, d) end
+local DEF_GROUPS = { "civilian", "military" }
+S.lists = { removed = 0, renamed = 0, defaults = 0, made = 0, sent = 0, kept = 0 }
+
+local function allIds(numFn, getFn, ctype)
+  return X.rawLists(function()
+    local n = C[numFn]()
+    local ids = ffi.new(ctype .. "[?]", math.max(1, n))
+    n = C[getFn](ids, n)
+    local out = {}
+    for i = 0, n - 1 do out[#out + 1] = ids[i] end
+    return out
+  end)
+end
+local function blIds() return allIds("GetNumAllBlacklists", "GetAllBlacklists", "BlacklistID") end
+local function trIds() return allIds("GetNumAllTradeRules", "GetAllTradeRules", "TradeRuleID") end
+local function frIds() return allIds("GetNumAllFightRules", "GetAllFightRules", "FightRuleID") end
+
+S.hidden = { {}, {}, {} }
+function S.hideCopies()
+  if not X.listsHide then return 0 end
+  local n = 0
+  for k, e in ipairs({ { blIds, S.blacklistDef }, { trIds, S.tradeRuleDef }, { frIds, S.fightRuleDef } }) do
+    local want = {}
+    for _, id in ipairs(e[1]()) do
+      local d = e[2](id)
+      if d and tostring(d.name):match("^X4O %d+: ") then want[tonumber(id)] = true end
+    end
+    local have = S.hidden[k]
+    for id in pairs(want) do if not have[id] then X.listsHide(k - 1, id, true); have[id] = true end; n = n + 1 end
+    for id in pairs(have) do if not want[id] then X.listsHide(k - 1, id, false); have[id] = nil end end
+  end
+  return n
+end
+
+function S.defaultsOf()
+  local out = { bl = {}, tr = {}, fr = {} }
+  for _, id in ipairs(blIds()) do
+    local d = S.blacklistDef(id)
+    if d and not d.name:match("^X4O %d+: ") then
+      for _, t in ipairs(BL_TYPES) do
+        for _, g in ipairs(DEF_GROUPS) do if C.IsPlayerBlacklistDefault(id, t, g) then out.bl[t .. "_" .. g] = d end end
+      end
+    end
+  end
+  for _, id in ipairs(trIds()) do
+    local d = S.tradeRuleDef(id)
+    if d and not d.name:match("^X4O %d+: ") then
+      for _, t in ipairs(TR_TYPES) do if C.IsPlayerTradeRuleDefault(id, t) then out.tr[t] = d end end
+    end
+  end
+  for _, id in ipairs(frIds()) do
+    local d = S.fightRuleDef(id)
+    if d and not d.name:match("^X4O %d+: ") and C.IsPlayerFightRuleDefault(id, "attack") then out.fr.attack = d end
+  end
+  local ships, n = {}, 0
+  for _, s in ipairs(board("$x4o_ownall") or {}) do
+    local ship = id64(s)
+    local e
+    if ship ~= 0 then
+      for _, t in ipairs(TR_TYPES) do
+        if C.HasContainerOwnTradeRule(ship, t, "") then
+          local d = S.tradeRuleDef(C.GetContainerTradeRuleID(ship, t, ""))
+          if d then e = e or {}; e[t] = d end
+        end
+      end
+    end
+    if e then
+      local c, m = GetComponentData(ConvertStringToLuaID(tostring(ship)), "idcode", "macro")
+      e.k = X.keyOf(ship, c, m)
+      ships[e.k] = e
+      n = n + 1
+    end
+  end
+  if n > 0 then out.ships = ships end
+  return out
+end
+
+local function sendDefaults()
+  if not (X.session and X.session.role == "joiner" and X.slot) then return end
+  local ok, d = pcall(S.defaultsOf)
+  if not ok then return end
+  local sig = X.wire.encode(d)
+  local now = getElapsedTime()
+  if S.defSent and S.defSent.sig == sig and now - S.defSent.at < S.R.defaultsResend then return end
+  S.defSent = { sig = sig, at = now }
+  X.netSendRecord(1, "rdf", d)
+  S.lists.sent = S.lists.sent + 1
+end
+RegisterEvent("X4Online.SettingsScan", function() pcall(sendDefaults); pcall(S.hideCopies) end)
+
+X.onNet("rdf", function(v, from)
+  if not (X.session and X.session.role == "host") then return end
+  AddUITriggeredEvent("X4Online_Settings", "Defaults", { slot = tonumber(from) or 0, d = v })
+end)
+
+local function renamed(name, me)
+  local slot, rest = tostring(name):match("^X4O (%d+): (.*)$")
+  if slot and tonumber(slot) == me then return rest end
+end
+
+RegisterEvent("X4Online.ListsRejoin", function()
+  if not (X.session and X.session.role == "joiner" and X.slot) then return end
+  local me = tonumber(X.slot)
+  local ok, err = pcall(function()
+    for _, id in ipairs(blIds()) do
+      local d = S.blacklistDef(id)
+      if d then
+        local own = renamed(d.name, me)
+        if own then
+          local macros, factions = cstrings(d.macros), cstrings(d.factions)
+          local info = ffi.new("BlacklistInfo2")
+          info.id, info.type, info.name = id, d.type, own
+          info.usemacrowhitelist, info.nummacros, info.macros = d.mw, #d.macros, macros
+          info.usefactionwhitelist, info.numfactions, info.factions = d.fw, #d.factions, factions
+          info.relation, info.hazardous = d.rel, d.hz
+          C.UpdateBlacklist2(info)
+          S.lists.renamed = S.lists.renamed + 1
+        elseif not d.name:match("^X4O %d+: ") then
+          C.RemoveBlacklist(id)
+          S.lists.removed = S.lists.removed + 1
+        else
+          S.lists.kept = S.lists.kept + 1
+        end
+      end
+    end
+    for _, id in ipairs(trIds()) do
+      local d = S.tradeRuleDef(id)
+      if d then
+        local own = renamed(d.name, me)
+        if own then
+          local factions = cstrings(d.factions)
+          local info = ffi.new("TradeRuleInfo")
+          info.id, info.name, info.numfactions, info.factions, info.iswhitelist = id, own, #d.factions, factions, d.white
+          C.UpdateTradeRule(info)
+          S.lists.renamed = S.lists.renamed + 1
+        elseif not d.name:match("^X4O %d+: ") then
+          C.RemoveTradeRule(id)
+          S.lists.removed = S.lists.removed + 1
+        else
+          S.lists.kept = S.lists.kept + 1
+        end
+      end
+    end
+    for _, id in ipairs(frIds()) do
+      local d = S.fightRuleDef(id)
+      if d then
+        local own = renamed(d.name, me)
+        if own then
+          local fs = ffi.new("UIFightRuleSetting[?]", math.max(1, #d.s))
+          local keep = {}
+          for i, e in ipairs(d.s) do
+            local fac, civ, mil = e:match("^([^|]*)|([^|]*)|([^|]*)$")
+            keep[i] = { fac or "", civ or "", mil or "" }
+            fs[i - 1].factionid, fs[i - 1].civiliansetting, fs[i - 1].militarysetting = keep[i][1], keep[i][2], keep[i][3]
+          end
+          local info = ffi.new("FightRuleInfo")
+          info.id, info.name, info.numfactions, info.factions = id, own, #d.s, fs
+          C.UpdateFightRule(info)
+          S.lists.renamed = S.lists.renamed + 1
+        elseif not d.name:match("^X4O %d+: ") then
+          C.RemoveFightRule(id)
+          S.lists.removed = S.lists.removed + 1
+        else
+          S.lists.kept = S.lists.kept + 1
+        end
+      end
+    end
+    S.copies = nil
+    local want = board("$x4o_rdf")
+    if type(want) ~= "table" then return end
+    local function ownId(ids, defOf, d, make)
+      local key = X.wire.encode(d)
+      for _, id in ipairs(ids) do
+        local h = defOf(id)
+        if h and not h.name:match("^X4O %d+: ") and X.wire.encode(h) == key then return id end
+      end
+      local id = make()
+      if id and id > 0 then S.lists.made = S.lists.made + 1 end
+      return id
+    end
+    local mine = "X4OMINE"
+    for key, d in pairs(f(want, "bl") or {}) do
+      local t, g = tostring(key):gsub("^%$", ""):match("^(%w+)_(%w+)$")
+      if t and type(d) == "table" then
+        local def = { type = tostring(f(d, "type") or ""), name = tostring(f(d, "name") or ""), mw = f(d, "mw") == true, macros = X.wire.array(list(f(d, "macros"))),
+          fw = f(d, "fw") == true, factions = X.wire.array(list(f(d, "factions"))), rel = tostring(f(d, "rel") or ""), hz = f(d, "hz") == true }
+        local id = ownId(blIds(), S.blacklistDef, def, function()
+          local made = blacklistCopy(mine, def)
+          if made and made > 0 then
+            local macros, factions = cstrings(def.macros), cstrings(def.factions)
+            local info = ffi.new("BlacklistInfo2")
+            info.id, info.type, info.name = made, def.type, def.name
+            info.usemacrowhitelist, info.nummacros, info.macros = def.mw, #def.macros, macros
+            info.usefactionwhitelist, info.numfactions, info.factions = def.fw, #def.factions, factions
+            info.relation, info.hazardous = def.rel, def.hz
+            C.UpdateBlacklist2(info)
+          end
+          return made
+        end)
+        if id and id > 0 then C.SetPlayerBlacklistDefault(id, t, g, true); S.lists.defaults = S.lists.defaults + 1 end
+      end
+    end
+    for key, d in pairs(f(want, "tr") or {}) do
+      local t = tostring(key):gsub("^%$", "")
+      if type(d) == "table" then
+        local def = { name = tostring(f(d, "name") or ""), factions = X.wire.array(list(f(d, "factions"))), white = f(d, "white") == true }
+        local id = ownId(trIds(), S.tradeRuleDef, def, function()
+          local factions = cstrings(def.factions)
+          local info = ffi.new("TradeRuleInfo")
+          info.id, info.name, info.numfactions, info.factions, info.iswhitelist = 0, def.name, #def.factions, factions, def.white
+          return C.CreateTradeRule(info)
+        end)
+        if id and id > 0 then C.SetPlayerTradeRuleDefault(id, t, true); S.lists.defaults = S.lists.defaults + 1 end
+      end
+    end
+    local fr = f(f(want, "fr") or {}, "attack")
+    if type(fr) == "table" then
+      local def = { name = tostring(f(fr, "name") or ""), s = X.wire.array(list(f(fr, "s"))) }
+      local id = ownId(frIds(), S.fightRuleDef, def, function()
+        local made = fightRuleCopy(mine, def)
+        if made and made > 0 then
+          local fs = ffi.new("UIFightRuleSetting[?]", math.max(1, #def.s))
+          local keep = {}
+          for i, e in ipairs(def.s) do
+            local fac, civ, mil = e:match("^([^|]*)|([^|]*)|([^|]*)$")
+            keep[i] = { fac or "", civ or "", mil or "" }
+            fs[i - 1].factionid, fs[i - 1].civiliansetting, fs[i - 1].militarysetting = keep[i][1], keep[i][2], keep[i][3]
+          end
+          local info = ffi.new("FightRuleInfo")
+          info.id, info.name, info.numfactions, info.factions = made, def.name, #def.s, fs
+          C.UpdateFightRule(info)
+        end
+        return made
+      end)
+      if id and id > 0 then C.SetPlayerFightRuleDefault(id, "attack", true); S.lists.defaults = S.lists.defaults + 1 end
+    end
+    for _, r in ipairs(board("$x4o_rdfships") or {}) do
+      local ship, e = id64(f(r, "s")), f(r, "e")
+      if ship ~= 0 and type(e) == "table" then
+        for _, t in ipairs(TR_TYPES) do
+          local d = f(e, t)
+          if type(d) == "table" then
+            local def = { name = tostring(f(d, "name") or ""), factions = X.wire.array(list(f(d, "factions"))), white = f(d, "white") == true }
+            local id = ownId(trIds(), S.tradeRuleDef, def, function()
+              local factions = cstrings(def.factions)
+              local info = ffi.new("TradeRuleInfo")
+              info.id, info.name, info.numfactions, info.factions, info.iswhitelist = 0, def.name, #def.factions, factions, def.white
+              return C.CreateTradeRule(info)
+            end)
+            if id and id > 0 then C.SetContainerTradeRule(ship, id, t, "", true); S.lists.shipRules = (S.lists.shipRules or 0) + 1 end
+          end
+        end
+      end
+    end
+    S.copies = nil
+  end)
+  if not ok then DebugError("[X4Online] settings: lists at the rejoin: " .. tostring(err)) end
+  DebugError(string.format("[X4Online] settings: lists at the rejoin: %d of this slot named again, %d of the host's removed, %d of other players kept, %d defaults set (%d lists made)",
+    S.lists.renamed, S.lists.removed, S.lists.kept, S.lists.defaults, S.lists.made))
+  AddUITriggeredEvent("X4Online_Settings", "ListsRejoin", { renamed = S.lists.renamed, removed = S.lists.removed, kept = S.lists.kept, defaults = S.lists.defaults, made = S.lists.made })
+end)
+
+RegisterEvent("X4Online.FleetNames", function()
+  local n = 0
+  for _, e in ipairs(board("$x4o_fleetnames") or {}) do
+    local ship = id64(f(e, "s"))
+    local fn = tostring(f(e, "fn") or "")
+    if ship ~= 0 and fn ~= "" and pcall(function() C.SetFleetName(ship, fn) end) then
+      n = n + 1
+      S.fleetSet = S.fleetSet or {}
+      S.fleetSet[(tostring(ship):gsub("ULL$", ""))] = fn
+    end
+  end
+  DebugError("[X4Online] settings: " .. n .. " fleet names set again after the join")
+end)
+
+S.sold = { sent = 0, got = 0, done = 0, failed = 0 }
+local function ownRun(ship)
+  local key = tostring(ConvertStringTo64Bit(tostring(ship))):gsub("ULL$", "")
+  for _, r in ipairs(board("$x4o_own") or {}) do
+    if (tostring(id64(f(r, "s"))):gsub("ULL$", "")) == key then return r end
+  end
+end
+X.onFrame(function()
+  if S.sellHooked or not (X.session and (X.session.role == "joiner" or X.session.role == "host")) then return end
+  for _, m in ipairs(Menus or {}) do
+    if m.name == "MapMenu" and type(m.buttonSellShips) == "function" then
+      local orig = m.buttonSellShips
+      m.buttonSellShips = function(...)
+        pcall(function()
+          local data = m.contextMenuData or {}
+          local yard = data.shipyard
+          local yc, ym = GetComponentData(yard, "idcode", "macro")
+          for _, e in ipairs(data.ships or {}) do
+            local r = (type(e[2]) ~= "table" or #e[2] == 0) and ownRun(e[1]) or nil
+            if r then
+              X.netSendRecord(tonumber(f(r, "to")) or 1, "osl", { k = tostring(f(r, "k") or ""), c = tostring(f(r, "c") or ""), m = tostring(f(r, "m") or ""),
+                yc = tostring(yc or ""), ym = tostring(ym or "") })
+              S.sold.sent = S.sold.sent + 1
+            end
+          end
+        end)
+        return orig(...)
+      end
+      S.sellHooked = true
+      S.sellHooked = m.buttonSellShips ~= orig
+      return
+    end
+  end
+end)
+
+X.onNet("osl", function(v, from)
+  if not (X.session and (X.session.role == "host" or X.session.role == "joiner")) then return end
+  S.sold.got = S.sold.got + 1
+  S.n = S.n + 1
+  local op = { kind = "osl", v = v, from = from, ship = nil, yard = nil }
+  S.pending[S.n] = { op = op, part = "ship" }
+  AddUITriggeredEvent("X4Online_Settings", "Find", { n = S.n, k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or "") })
+  S.n = S.n + 1
+  S.pending[S.n] = { op = op, part = "yard" }
+  AddUITriggeredEvent("X4Online_Settings", "Find", { n = S.n, k = "", c = tostring(f(v, "yc") or ""), m = tostring(f(v, "ym") or "") })
+end)
+
+local function sellNow(op)
+  local ok = X.asOwner and X.asOwner(op.ship, "controllable", function() C.SellPlayerShip(op.ship, op.yard) end)
+  if not ok then pcall(function() C.SellPlayerShip(op.ship, op.yard) end) end
+  local owner = GetComponentData(op.ship, "owner")
+  local done = owner ~= nil and not tostring(owner):match("^mp_proxy")
+  if done then S.sold.done = S.sold.done + 1 else S.sold.failed = S.sold.failed + 1 end
+  AddUITriggeredEvent("X4Online_Settings", "Sold", { k = tostring(f(op.v, "k") or ""), done = done and 1 or 0, owner = tostring(owner or ""), swapped = ok and 1 or 0 })
+end
+
+S.upg = { sent = 0, got = 0, made = 0, failed = 0 }
+function S.sendUpgrade(ship, yard, macro, plan, price, name, paint)
+  local r = ownRun(ship)
+  if not r or type(plan) ~= "table" then return false end
+  local yc, ym = GetComponentData(ConvertStringToLuaID(tostring(yard)), "idcode", "macro")
+  X.netSendRecord(tonumber(f(r, "to")) or 1, "upg", { k = tostring(f(r, "k") or ""), c = tostring(f(r, "c") or ""), m = tostring(f(r, "m") or ""),
+    yc = tostring(yc or ""), ym = tostring(ym or ""), mac = tostring(macro or ""), plan = plan, price = tonumber(price) or 0,
+    name = tostring(name or ""), paint = tostring(paint or "") })
+  S.upg.sent = S.upg.sent + 1
+  return true
+end
+X.onFrame(function()
+  if S.upgHooked or not (X.session and (X.session.role == "joiner" or X.session.role == "host")) then return end
+  for _, m in ipairs(Menus or {}) do
+    if m.name == "ShipConfigurationMenu" and type(m.repairandupgrade) == "function" then
+      local orig = m.repairandupgrade
+      m.repairandupgrade = function(entry, object, macro, hasupgrades, haspaid, price, crewprice, name)
+        if hasupgrades then pcall(S.claimPaid, m.container) end
+        if hasupgrades and object and object ~= 0 and ownRun(object) then
+          local ok = pcall(S.sendUpgrade, object, m.container, macro, entry.upgradeplan, price or entry.price,
+            name or entry.customshipname, entry.paintmodware)
+          if ok then return orig(entry, object, macro, false, haspaid, price, crewprice, name) end
+        end
+        if hasupgrades and (object == nil or object == 0) then
+          local ok, sent = pcall(S.sendPurchase, m.container, macro, entry.upgradeplan, price or entry.price, name or entry.customshipname,
+            entry.paintmodware, entry.amount, m.immediate)
+          if ok and sent then return orig(entry, object, macro, false, haspaid, price, crewprice, name) end
+        end
+        return orig(entry, object, macro, hasupgrades, haspaid, price, crewprice, name)
+      end
+      S.upgHooked = true
+      return
+    end
+  end
+end)
+
+S.paid = { noted = 0, claimed = 0, sent = 0, pend = {} }
+local function compKey(c)
+  return (tostring(ConvertStringTo64Bit((tostring(c):gsub("U?LL$", "")))):gsub("U?LL$", ""))
+end
+function S.notePaid(amount, target, sign)
+  if not (X.session and X.session.role == "joiner") then return end
+  local a = (tonumber(amount) or 0) * (sign or 1)
+  if a == 0 or target == nil then return end
+  local id = ConvertStringTo64Bit((tostring(target):gsub("U?LL$", "")))
+  if not id or id == 0 or not C.IsComponentClass(id, "station") then return end
+  local owner = tostring(GetComponentData(ConvertStringToLuaID(tostring(id)), "owner") or "")
+  if owner == "player" or owner:match("^mp_proxy") then return end
+  S.paid.pend[#S.paid.pend + 1] = { key = compKey(id), id = id, a = a }
+  S.paid.noted = S.paid.noted + 1
+end
+function S.claimPaid(yard)
+  local key = compKey(yard)
+  for i = #S.paid.pend, 1, -1 do
+    if S.paid.pend[i].key == key and S.paid.pend[i].a > 0 then
+      table.remove(S.paid.pend, i)
+      S.paid.claimed = S.paid.claimed + 1
+      return true
+    end
+  end
+  return false
+end
+if type(_G.TransferPlayerMoneyTo) == "function" and not S.payWrapped then
+  local origPay = _G.TransferPlayerMoneyTo
+  _G.TransferPlayerMoneyTo = function(amount, target, ...)
+    local r = { origPay(amount, target, ...) }
+    local ok, e = pcall(S.notePaid, amount, target)
+    if not ok then DebugError("[X4Online] settings: payment: " .. tostring(e)) end
+    return unpack(r)
+  end
+  S.payWrapped = true
+end
+if type(_G.TransferMoneyToPlayer) == "function" and not S.payInWrapped then
+  local origGet = _G.TransferMoneyToPlayer
+  _G.TransferMoneyToPlayer = function(amount, source, ...)
+    local r = { origGet(amount, source, ...) }
+    local ok, e = pcall(S.notePaid, amount, source, -1)
+    if not ok then DebugError("[X4Online] settings: station payment: " .. tostring(e)) end
+    return unpack(r)
+  end
+  S.payInWrapped = true
+end
+X.onFrame(function()
+  if #S.paid.pend == 0 then return end
+  local list = S.paid.pend
+  S.paid.pend = {}
+  for _, p in ipairs(list) do
+    local ok, c, m = pcall(GetComponentData, ConvertStringToLuaID(tostring(p.id)), "idcode", "macro")
+    if ok and c then
+      AddUITriggeredEvent("X4Online_Stations", "Paid", { k = X.keyOf(p.id, c, m), c = tostring(c), m = tostring(m or ""), a = (p.a >= 0) and math.floor(p.a + 0.5) or -math.floor(0.5 - p.a) })
+      S.paid.sent = S.paid.sent + 1
+    end
+  end
+end)
+
+function S.sendPurchase(yard, macro, plan, price, name, paint, amount, immediate)
+  if not (X.session and X.session.role == "joiner") or type(plan) ~= "table" then return false end
+  local yc, ym = GetComponentData(ConvertStringToLuaID(tostring(yard)), "idcode", "macro")
+  X.netSendRecord(1, "upg", { new = 1, k = "", c = "", m = "", yc = tostring(yc or ""), ym = tostring(ym or ""), mac = tostring(macro or ""),
+    plan = plan, price = tonumber(price) or 0, name = tostring(name or ""), paint = tostring(paint or ""), amount = tonumber(amount) or 1,
+    imm = immediate and 1 or 0 })
+  S.upg.sent = S.upg.sent + 1
+  return true
+end
+
+X.onNet("upg", function(v, from)
+  local role = X.session and X.session.role
+  if not (role == "host" or (role == "joiner" and tonumber(f(v, "new")) ~= 1)) then return end
+  S.upg.got = S.upg.got + 1
+  local op = { kind = "upg", v = v, from = from, ship = nil, yard = nil }
+  S.n = S.n + 1
+  S.pending[S.n] = { op = op, part = "ship" }
+  AddUITriggeredEvent("X4Online_Settings", "Find", { n = S.n, k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or ""),
+    slot = tonumber(f(v, "new")) == 1 and tonumber(from) or 0 })
+  S.n = S.n + 1
+  S.pending[S.n] = { op = op, part = "yard" }
+  AddUITriggeredEvent("X4Online_Settings", "Find", { n = S.n, k = "", c = tostring(f(v, "yc") or ""), m = tostring(f(v, "ym") or "") })
+end)
+
+local function upgradeNow(op)
+  local v = op.v
+  local paint = tostring(f(v, "paint") or "")
+  local info = ffi.new("AddBuildTask6Container", { blacklists = nil, numblacklists = 0, fightrules = nil, numfightrules = 0,
+    paintmodwareid = paint ~= "" and paint or nil })
+  local id = 0
+  local function call()
+    id = Helper.callLoadoutFunction(f(v, "plan"), nil, function(loadout, crewtransfer)
+      return C.AddBuildTask6(op.yard, tonumber(f(v, "new")) == 1 and 0 or op.ship, tostring(f(v, "mac") or ""), loadout, tonumber(f(v, "price")) or 0, crewtransfer, tonumber(f(v, "imm")) == 1,
+        tostring(f(v, "name") or ""), info)
+    end, nil, "UILoadout2")
+  end
+  local swapped = X.asOwner and X.ownerReady and X.ownerReady() and X.asOwner(op.ship, "controllable", call)
+  if not swapped then pcall(call) end
+  id = tonumber(id) or 0
+  if id ~= 0 then S.upg.made = S.upg.made + 1 else S.upg.failed = S.upg.failed + 1 end
+  AddUITriggeredEvent("X4Online_Settings", "Upgraded", { k = tostring(f(v, "k") or ""), id = id, swapped = swapped and 1 or 0 })
+end
+
+S.bays = { sent = 0, got = 0, done = 0 }
+function S.reserveBay(bay, duration)
+  if not (X.session and (X.session.role == "joiner" or X.session.role == "host")) then return false end
+  local st = C.GetContextByClass(bay, "container", false)
+  if st == 0 then return false end
+  local lst = ConvertStringToLuaID(tostring(st))
+  local c, m = GetComponentData(lst, "idcode", "macro")
+  local p = C.GetObjectPositionInSector(bay)
+  AddUITriggeredEvent("X4Online_Settings", "BayOut", { k = X.keyOf(st, c, m), c = tostring(c or ""), m = tostring(m or ""),
+    x = p.x, y = p.y, z = p.z, d = duration or 5 })
+  S.bays.sent = S.bays.sent + 1
+  return true
+end
+S.bayAt = {}
+X.onFrame(function()
+  if S.bayHooked or not (X.session and (X.session.role == "joiner" or X.session.role == "host")) then return end
+  local n = 0
+  for _, m in ipairs(Menus or {}) do
+    if (m.name == "PlatformUndockMenu" or m.name == "InteractMenu") and type(m.onUpdate) == "function" and not m.x4oBay then
+      local orig, name = m.onUpdate, m.name
+      m.onUpdate = function(...)
+        local r = table.pack(orig(...))
+        pcall(function()
+          local bay
+          if name == "PlatformUndockMenu" and m.mode == "requestship" and m.modeparam then bay = ConvertIDTo64Bit(m.modeparam[1])
+          elseif name == "InteractMenu" and m.mode == "shipconsole" and m.componentSlot and C.IsComponentClass(m.componentSlot.component, "dockingbay") then bay = m.componentSlot.component end
+          local now = getElapsedTime()
+          if bay and (S.bayAt[name] or 0) < now then
+            S.bayAt[name] = now + S.R.bayEvery
+            S.reserveBay(bay, 5)
+          end
+        end)
+        return table.unpack(r, 1, r.n)
+      end
+      m.x4oBay = true
+    end
+    if m.x4oBay then n = n + 1 end
+  end
+  S.bayHooked = n >= 2
+end)
+
+X.onNet("dbr", function(v, from)
+  if not (X.session and (X.session.role == "host" or X.session.role == "joiner")) then return end
+  S.bays.got = S.bays.got + 1
+  local p = f(v, "p") or {}
+  AddUITriggeredEvent("X4Online_Settings", "DockBay", { k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or ""),
+    x = tonumber(p[1]) or 0, y = tonumber(p[2]) or 0, z = tonumber(p[3]) or 0, d = tonumber(f(v, "d")) or 5, from = from })
+end)
+
+local function reserveBayAt(q)
+  local wx, wy, wz = tonumber(f(q, "x")) or 0, tonumber(f(q, "y")) or 0, tonumber(f(q, "z")) or 0
+  local best, bd, near = 0, 50, math.huge
+  for _, b in ipairs(f(q, "bays") or {}) do
+    local id = id64(b)
+    local okp, p = pcall(function() return C.GetObjectPositionInSector(id) end)
+    if id ~= 0 and okp then
+      local d = math.sqrt((p.x - wx) ^ 2 + (p.y - wy) ^ 2 + (p.z - wz) ^ 2)
+      if d < near then near = d end
+      if d < bd then best, bd = id, d end
+    end
+  end
+  local ok = best ~= 0 and pcall(function() C.SetDockingBayReservation(best, tonumber(f(q, "d")) or 5) end)
+  if ok then S.bays.done = S.bays.done + 1 end
+  AddUITriggeredEvent("X4Online_Settings", "BayDone", { ok = ok and 1 or 0, st = tostring(f(q, "st") or ""),
+    bays = #(f(q, "bays") or {}), nearest = near < math.huge and math.floor(near) or -1 })
+end
+RegisterEvent("X4Online.ReserveBayAt", function()
+  for _, q in ipairs(X.drain("$x4o_bays")) do reserveBayAt(q) end
+end)
+
+RegisterEvent("X4Online.SettingsShip", function(_, n)
+  n = tonumber(n)
+  local p = n and S.pending[n]
+  if not p then return end
+  S.pending[n] = nil
+  local ship = id64(f(board("$x4o_setship"), tostring(n)))
+  if p.op then
+    local upg = p.op.kind == "upg"
+    if ship == 0 then
+      if upg then S.upg.failed = S.upg.failed + 1 else S.sold.failed = S.sold.failed + 1 end
+      p.op.dead = true
+      return
+    end
+    p.op[p.part] = ship
+    if p.op.ship and p.op.yard and not p.op.dead then
+      local ok, e = pcall(upg and upgradeNow or sellNow, p.op)
+      if not ok then DebugError("[X4Online] settings: " .. (upg and "upgrade" or "sale") .. ": " .. tostring(e)) end
+    end
+    return
+  end
+  if ship == 0 then S.stats.missing = S.stats.missing + 1; return end
+  local ok, e = pcall(apply, ship, p.v, p.from, n)
+  if not ok then DebugError("[X4Online] settings: " .. tostring(e)) end
+end)

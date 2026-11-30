@@ -1,0 +1,867 @@
+if X4ONLINE_JOIN_LOADED then return end
+X4ONLINE_JOIN_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+local C = ffi.C
+
+local function pipeText(s)
+  return (tostring(s or ""):gsub("[%c|]", " "):sub(1, 200))
+end
+
+for _, d in ipairs({
+  "void ReloadSaveList(void);",
+  "bool IsSaveListLoadingComplete(void);",
+  "bool DeleteSavegame(const char* filename);",
+  "const char* GetSaveFolderPath(void);",
+  "bool IsGamePaused(void);",
+  "bool IsStartmenu(void);",
+  "double GetCurrentGameTime(void);",
+  [[typedef struct {
+    const char* filename;
+    const char* name;
+    const char* description;
+    const char* version;
+    uint32_t rawversion;
+    const char* time;
+    int64_t rawtime;
+    double playtime;
+    const char* playername;
+    const char* location;
+    int64_t money;
+    bool error;
+    bool invalidgameid;
+    bool invalidversion;
+    uint32_t numinvalidpatches;
+  } UISaveInfo;]],
+  "UISaveInfo GetLastSaveInfo(void);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local J = { pending = nil, waiting = {}, stats = { loads = 0, saves = 0, unpaused = 0, gaveUp = 0 } }
+X4OnlineJoin = J
+J.SAVE = "x4o_join"
+J.JOIN_TIMEOUT = 180
+J.LOAD_TIMEOUT = 90
+J.arrived = {}
+J.BEAT_TIMEOUT = 20
+J.SAVE_TIMEOUT = 45
+J.beat = {}
+J.names = {}
+J.linked = {}
+J.gone = {}
+
+local function log(s) DebugError("[X4Online] join: " .. s) end
+local function now() return type(getElapsedTime) == "function" and getElapsedTime() or 0 end
+local function cstr(p) if p == nil then return "" end return ffi.string(p) end
+
+local gameSaving = IsSavingPossible
+J.gameSaving = gameSaving
+function J.savingAllowed()
+  if X.session and X.session.role == "joiner" then return false end
+  if type(gameSaving) == "function" then
+    local ok, r = pcall(gameSaving)
+    return ok and r ~= false
+  end
+  return true
+end
+if type(gameSaving) == "function" then
+  IsSavingPossible = function(...)
+    if X.session and X.session.role == "joiner" then return false end
+    return gameSaving(...)
+  end
+end
+
+X.on("load", function(name)
+  name = (name or ""):match("^[%w_%-]+$")
+  if not name then
+    log("load: bad save name")
+    return
+  end
+  pcall(function() C.ReloadSaveList() end)
+  J.pending = { name = name, at = nil }
+  log("load " .. name .. " requested")
+  X.send("game|loading|" .. name)
+end)
+
+local function inGame()
+  local ok, menu = pcall(function() return C.IsStartmenu() end)
+  return ok and not menu
+end
+if type(LoadGame) == "function" and not X4ONLINE_HOSTLOAD_WRAPPED then
+  X4ONLINE_HOSTLOAD_WRAPPED = true
+  J.loadInPlace = LoadGame
+  LoadGame = function(name, ...)
+    local role = X.session and X.session.role
+    if (role == "host" or (role == "joiner" and name ~= J.asked)) and X.slot and type(name) == "string" and name:match("^[%w_%-]+$") and inGame() then
+      log("the " .. role .. " loads " .. name .. ": the app starts X4 again with it")
+      J.hostLoad = { name = name, since = now(), sent = 0 }
+      return
+    end
+    return J.loadInPlace(name, ...)
+  end
+end
+X.on("hostload", function(name)
+  local h = J.hostLoad
+  if h and name == h.name and not J.hostQuitAt then
+    log("the app will start X4 again with " .. name)
+    J.hostQuitAt = now() + 1
+  end
+end)
+X.onFrame(function()
+  local h = J.hostLoad
+  if h and not J.hostQuitAt then
+    local t = now()
+    if t - h.since > 15 then
+      J.hostLoad = nil
+      log("the app didn't answer the restart for " .. h.name .. " in 15 s: loading it in place")
+      pcall(J.loadInPlace, h.name)
+    elseif t - h.sent >= 1 then
+      h.sent = t
+      X.send("game|hostload|" .. h.name)
+    end
+  end
+  if J.hostQuitAt and now() >= J.hostQuitAt then
+    J.hostQuitAt = nil
+    J.hostLoad = nil
+    log("closing X4 for the app to start it again")
+    local ok, e = pcall(QuitGame)
+    if not ok then log("QuitGame failed: " .. tostring(e) .. " (the app ends X4 after 60 s)") end
+  end
+end)
+
+J.PRIVATE_SAVE = "x4online_progress"
+if type(SaveGame) == "function" and not X4ONLINE_SAVEWRAP then
+  X4ONLINE_SAVEWRAP = true
+  local origSaveGame = SaveGame
+  X4ONLINE_ORIGSAVE = origSaveGame
+  local queued
+  SaveGame = function(...)
+    if not (X.session and X.session.role and X.session.role ~= "none" and (X.session.slot or 0) > 0) then return origSaveGame(...) end
+    if X.session.role == "joiner" then
+      J.stats.refused = (J.stats.refused or 0) + 1
+      AddUITriggeredEvent("X4Online_Join", "SaveRefused", "")
+      log("a joiner's save from outside this mod refused: the universe is the host's")
+      return
+    end
+    queued = { n = select("#", ...), ... }
+    AddUITriggeredEvent("X4Online_Join", "SaveHold", "")
+    log("save asked outside this mod: held, and written at the next frame")
+  end
+  X.onFrame(function()
+    if queued then
+      local q = queued
+      queued = nil
+      local function write()
+        local ok, e = pcall(origSaveGame, unpack(q, 1, q.n))
+        if not ok then log("the held save failed: " .. tostring(e)) end
+      end
+      if J.hostSave then J.hostSave(write, "the save menu") else write() end
+    end
+  end)
+end
+J.QUICK_ACTIONS = { 130, 131 }
+J.keys = { at = nil, codes = nil, swallowed = 0 }
+X.onFrame(function(t)
+  local k = J.keys
+  if k.at and t - k.at < 5 then return end
+  k.at = t
+  local codes = ""
+  if X.session and X.session.role == "joiner" then
+    local list = {}
+    local ok, map = pcall(GetInputActionMap)
+    for _, a in ipairs(J.QUICK_ACTIONS) do
+      for _, input in ipairs(ok and type(map) == "table" and map[a] or {}) do
+        if input[1] == 1 and tonumber(input[2]) then list[#list + 1] = tostring(input[2]) end
+      end
+    end
+    codes = table.concat(list, ",")
+  end
+  if codes ~= k.codes then
+    local n, h = X.keysBlock(codes)
+    k.codes = codes
+    log(string.format("quicksave and quickload keys blocked: %s (codes in force %s, hook %s)", codes == "" and "none" or codes, tostring(n), tostring(h)))
+  end
+  local _, s = X.keysStatus()
+  if s and s > k.swallowed then
+    k.swallowed = s
+    AddUITriggeredEvent("X4Online_Join", "SaveRefused", "")
+  end
+end)
+
+J.killWho = nil
+J.killNoCredit = nil
+J.kills = { queued = 0, dying = 0, fallback = 0, noCredit = 0 }
+RegisterEvent("X4Online.KillWho", function(_, who) J.killWho = who end)
+RegisterEvent("X4Online.KillNoCredit", function(_, obj) J.killNoCredit = obj end)
+RegisterEvent("X4Online.KillBy", function(_, obj)
+  local who = J.killWho
+  local noCredit = J.killNoCredit ~= nil
+  J.killWho, J.killNoCredit = nil, nil
+  local id = obj and ConvertIDTo64Bit(obj) or 0
+  local kid = who and ConvertIDTo64Bit(who) or 0
+  local Tx = X4OnlineTx
+  local before = (noCredit and Tx and Tx.statSnapshot) and Tx.statSnapshot() or nil
+  local r = X.killBy and X.killBy(id, kid, 8)
+  if before and (r == 1 or r == 2) then
+    J.kills.noCredit = J.kills.noCredit + 1
+    Tx.uncredit(obj, id, before)
+  end
+  if r == 1 then J.kills.queued = J.kills.queued + 1
+  elseif r == 2 then J.kills.dying = J.kills.dying + 1
+  else
+    J.kills.fallback = J.kills.fallback + 1
+    log("kill_by not done (" .. tostring(r) .. "): destroyed with no killer")
+    AddUITriggeredEvent("X4Online_Kills", "Fallback", obj)
+  end
+end)
+
+pcall(ffi.cdef, "typedef uint64_t MissionID;")
+pcall(ffi.cdef, "void AbortMission(MissionID missionid);")
+RegisterEvent("X4Online.DropMissions", function()
+  local seen, dropped, kept = 0, 0, 0
+  local ids = {}
+  local okN, n = pcall(GetNumMissions)
+  for i = 1, (okN and tonumber(n) or 0) do
+    local ok, id, name, _, _, _, maintype, _, _, _, _, _, _, _, _, _, _, _, _, abortable = pcall(GetMissionDetails, i)
+    if ok and id and maintype ~= "upkeep" and maintype ~= "guidance" then
+      seen = seen + 1
+      if abortable then ids[#ids + 1] = { id = id, name = name } else kept = kept + 1; J.hostKept[tostring(id)] = true; log("the host's mission " .. tostring(name) .. " can't be aborted; kept") end
+    end
+  end
+  for _, m in ipairs(ids) do
+    local ok, e = pcall(function() C.AbortMission(ConvertIDTo64Bit(m.id)) end)
+    if ok then dropped = dropped + 1 else log("abort of the host's mission " .. tostring(m.name) .. " failed: " .. tostring(e)) end
+  end
+  J.stats.missions = { seen = seen, dropped = dropped, kept = kept }
+  log(string.format("the host's missions in this game: %d, dropped %d, kept %d", seen, dropped, kept))
+end)
+J.hostKept = {}
+RegisterEvent("X4Online.ListMissions", function()
+  local out, n = {}, 0
+  local okN, num = pcall(GetNumMissions)
+  for i = 1, (okN and tonumber(num) or 0) do
+    local ok, id, name, _, _, _, maintype = pcall(GetMissionDetails, i)
+    if ok and id and maintype ~= "upkeep" and maintype ~= "guidance" and not J.hostKept[tostring(id)] and n < 40 then
+      n = n + 1
+      out["m" .. n] = tostring(name or "")
+    end
+  end
+  out.n = n
+  AddUITriggeredEvent("X4Online_HeldBack", "Missions", out)
+end)
+
+J.privateQueued = false
+J.PRIVATE_MARK_S = 3
+local function privateMark(on)
+  pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_privateSaving", on and 1 or 0)
+  J.privateAt = on and now() or nil
+end
+function J.isPrivate(path)
+  local file = tostring(path or ""):match("([^/\\]+)$") or ""
+  return file:sub(1, #J.PRIVATE_SAVE + 1) == J.PRIVATE_SAVE .. "."
+end
+function J.privateDone() privateMark(false) end
+RegisterEvent("X4Online.PrivateSave", function() J.privateQueued = true end)
+X.onFrame(function()
+  if J.privateAt and now() - J.privateAt > J.PRIVATE_MARK_S then privateMark(false) end
+  if not J.privateQueued then return end
+  J.privateQueued = false
+  local save = X4ONLINE_ORIGSAVE or SaveGame
+  privateMark(true)
+  local ok, e = pcall(save, J.PRIVATE_SAVE, "X4 Online")
+  J.privateAt = now()
+  J.stats.private = (J.stats.private or 0) + 1
+  if not ok then log("the private save failed: " .. tostring(e)); privateMark(false) end
+end)
+
+J.SESSION_SAVE = "x4online_session_"
+J.SESSION_SAVES = 3
+J.SESSION_WAIT_S = 25
+J.sessionQueued = nil
+RegisterEvent("X4Online.SessionSave", function(_, why) J.sessionQueued = tostring(why or "") end)
+X.onFrame(function()
+  if not J.sessionQueued then return end
+  local why = J.sessionQueued
+  local okP, can = false, nil
+  if type(J.gameSaving) == "function" then okP, can = pcall(J.gameSaving) end
+  if okP and can == false then
+    J.sessionWaitAt = J.sessionWaitAt or now()
+    if now() - J.sessionWaitAt < J.SESSION_WAIT_S then
+      if not J.sessionWaitLogged then
+        J.sessionWaitLogged = true
+        J.stats.sessionWaits = (J.stats.sessionWaits or 0) + 1
+        log("session save (" .. why .. "): X4 allows no save right now; waiting up to " .. J.SESSION_WAIT_S .. " s")
+      end
+      return
+    end
+  end
+  if J.sessionWaitAt then log(string.format("session save (%s): waited %.1f s for X4 to allow a save", why, now() - J.sessionWaitAt)) end
+  J.sessionWaitAt, J.sessionWaitLogged = nil, nil
+  J.sessionQueued = nil
+  local okN, n = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_sessionSaveN")
+  n = (okN and tonumber(n) or 0) % J.SESSION_SAVES + 1
+  pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_sessionSaveN", n)
+  local name = string.format("%s%02d", J.SESSION_SAVE, n)
+  local save = X4ONLINE_ORIGSAVE or SaveGame
+  local ok, e = pcall(save, name, "X4 Online session")
+  J.stats.sessionSaves = (J.stats.sessionSaves or 0) + 1
+  log("session save (" .. why .. "): " .. name .. (ok and "" or (" failed: " .. tostring(e))))
+end)
+
+X.onFrame(function(t)
+  local p = J.pending
+  if not p then return end
+  p.at = p.at or t
+  local ready = false
+  pcall(function() ready = C.IsSaveListLoadingComplete() end)
+  if not ready and t - p.at < 10 then return end
+  J.pending = nil
+  J.stats.loads = J.stats.loads + 1
+  J.asked = p.name
+  log("LoadGame('" .. p.name .. "')")
+  local ok, e = pcall(LoadGame, p.name)
+  if not ok then
+    log("LoadGame failed: " .. tostring(e))
+    X.send("game|loadfailed|" .. p.name)
+  end
+end)
+
+function J.dropJoinCopy()
+  local ok, gone = pcall(function() return C.DeleteSavegame(J.SAVE) end)
+  if ok and gone then log("deleted the loaded copy " .. J.SAVE) end
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64V = {}
+for i = 1, #B64 do B64V[B64:byte(i)] = i - 1 end
+function J.unbase64(s)
+  local out, bits, n = {}, 0, 0
+  for i = 1, #s do
+    local v = B64V[s:byte(i)]
+    if v then
+      bits, n = bits * 64 + v, n + 6
+      if n >= 8 then
+        n = n - 8
+        local b = math.floor(bits / 2 ^ n)
+        out[#out + 1] = string.char(b)
+        bits = bits - b * 2 ^ n
+      end
+    end
+  end
+  return table.concat(out)
+end
+
+function J.identity(b64)
+  if not b64 or b64 == "" then return nil end
+  local ok, t = pcall(function() return X4OnlineWire.decode(J.unbase64(b64)) end)
+  if not ok or type(t) ~= "table" or type(t.name) ~= "string" or t.name == "" then return nil end
+  local function s(v) return type(v) == "string" and v or "" end
+  return { name = t.name, short = s(t.short), desc = s(t.desc), character = s(t.character), sex = s(t.sex), ship = s(t.ship), logo = tonumber(t.logo) or 0 }
+end
+
+J.queue = {}
+local function startJoin(slot, start, ident)
+  log("slot " .. slot .. " wants to join: asking MD to autosave")
+  J.waiting[slot] = now()
+  if J.seen then J.seen[slot] = nil end
+  local p = { slot = slot, start = start or "" }
+  local id = J.identity(ident)
+  if id then
+    for k, v in pairs(id) do p[k] = v end
+    log("slot " .. slot .. " brings its Faction settings: " .. id.name .. " (" .. id.short .. "), logo " .. id.logo)
+  end
+  AddUITriggeredEvent("X4Online_Join", "Join", p)
+end
+function J.nextJoin()
+  if next(J.waiting) ~= nil then return end
+  while #J.queue > 0 do
+    local q = table.remove(J.queue, 1)
+    if not J.gone[q.slot] then
+      log("slot " .. q.slot .. "'s queued join starts")
+      startJoin(q.slot, q.start, q.ident)
+      return
+    end
+    log("slot " .. q.slot .. "'s queued join dropped: that player left")
+  end
+end
+X.on("join", function(body)
+  local s, start, ident = (body or ""):match("^(%d+)|?([%w_]*)|?([%w%+/=]*)")
+  local slot = tonumber(s)
+  if not slot then return end
+  if X.session.role ~= "host" then
+    log("join for slot " .. slot .. " ignored: this game isn't the host")
+    return
+  end
+  if J.waiting[slot] then
+    log("join for slot " .. slot .. " ignored: this game already waits for that slot to load its save")
+    return
+  end
+  for _, q in ipairs(J.queue) do
+    if q.slot == slot then
+      q.start, q.ident = start, ident
+      log("join for slot " .. slot .. " ignored: it is queued already")
+      X.send("game|joinqueued|" .. slot)
+      return
+    end
+  end
+  if next(J.waiting) ~= nil then
+    J.queue[#J.queue + 1] = { slot = slot, start = start, ident = ident }
+    log("slot " .. slot .. " wants to join while another join runs: queued (" .. #J.queue .. " waiting)")
+    X.send("game|joinqueued|" .. slot)
+    return
+  end
+  startJoin(slot, start, ident)
+end)
+
+X.onNet("jn", function(value, from)
+  X.netSendRecord(from, "jna", { s = 1 })
+  if J.waiting[tonumber(from) or from] then return end
+  log("slot " .. tostring(from) .. " is a new player with no ship in its copy: asking the app for a late join")
+  X.send("game|joinneed|" .. tostring(from))
+end)
+
+X.onNet("jna", function()
+  AddUITriggeredEvent("X4Online_Join", "AskAcked", "")
+end)
+
+X.on("names", function(body)
+  local n = 0
+  for slot, name in tostring(body or ""):gmatch("(%d+)=([^;]*)") do
+    if name ~= "" then J.names[tonumber(slot)] = name; n = n + 1 end
+  end
+  if n ~= J.namesLogged then J.namesLogged = n; log("account names of " .. n .. " players from the app") end
+end)
+
+X.on("player", function(body)
+  local slot, name, what, why = (body or ""):match("^(%d+)|([^|]*)|(%a+)|?(.*)$")
+  if not slot then return end
+  if name ~= "" then J.names[tonumber(slot)] = name end
+  J.linked[tonumber(slot)] = (what ~= "left") or nil
+  J.gone[tonumber(slot)] = (what == "left") or nil
+  AddUITriggeredEvent("X4Online_Join", "Player", { slot = tonumber(slot), name = name, what = what, why = why or "" })
+  if what == "left" and J.waiting[tonumber(slot)] then J.giveUp(tonumber(slot), "their connection closed") end
+  if what == "left" then
+    for i = #J.queue, 1, -1 do if J.queue[i].slot == tonumber(slot) then table.remove(J.queue, i) end end
+  end
+  if what == "left" and X4OnlinePause and X4OnlinePause.left then X4OnlinePause.left(slot) end
+end)
+
+J.HOLD_RENEW = 10
+J.holdSaid = {}
+function J.hold(slot, on)
+  local P = X4OnlinePause
+  if P then P.setHold(slot, J.names[slot], on) end
+  J.holdSaid[slot] = on and now() or nil
+  X.netSendRecord("all", "jw", { s = slot, n = J.names[slot] or "", on = on and 1 or 0 })
+end
+X.onFrame(function(t)
+  for slot, at in pairs(J.holdSaid) do
+    if not (J.paused and J.paused[slot] and J.waiting[slot]) then J.holdSaid[slot] = nil
+    elseif t - at >= J.HOLD_RENEW then J.hold(slot, true) end
+  end
+end)
+
+function J.giveUp(slot, why)
+  if not J.waiting[slot] then return end
+  why = pipeText(why)
+  local after = now() - J.waiting[slot]
+  local wasPaused = J.paused and J.paused[slot] or false
+  local heard = now() - math.max(J.waiting[slot], J.beat[slot] and J.beat[slot].ok or 0)
+  J.waiting[slot] = nil
+  if J.paused then J.paused[slot] = nil end
+  J.arrived[slot] = nil
+  J.stats.gaveUp = J.stats.gaveUp + 1
+  local paused, others = false, next(J.waiting) ~= nil
+  pcall(function() paused = C.IsGamePaused() end)
+  J.hold(slot, false)
+  if paused and not others then pcall(Unpause) end
+  local still = false
+  pcall(function() still = C.IsGamePaused() end)
+  log("slot " .. tostring(slot) .. " didn't get in (" .. why .. ")" .. ((paused and not others) and "; unpaused" or "") .. string.format(", %.1f s after the pause", after))
+  X.send("game|joinfailed|" .. tostring(slot) .. "|" .. why)
+  AddUITriggeredEvent("X4Online_Join", "GaveUp", { slot = slot, name = J.names[slot] or "", why = why, after = math.floor(after * 10 + 0.5) / 10,
+    heard = math.floor(heard * 10 + 0.5) / 10, paused = wasPaused and true or false, resumed = not still })
+  J.nextJoin()
+end
+
+X.onNet("jb", function(value, from)
+  local slot = tonumber(from) or from
+  if not J.waiting[slot] or type(value) ~= "table" then return end
+  local s = tostring(value.s or "")
+  local old = J.beat[slot]
+  J.beat[slot] = { at = now(), s = s, ok = s ~= "failed" and now() or (old and old.ok) }
+  if (s == "got" or s == "starting" or s == "loading") and (not J.arrived[slot] or not old or old.s ~= s) then J.arrived[slot] = now() end
+  if s == "failed" then
+    J.giveUp(slot, pipeText(value.w ~= nil and value.w ~= "" and value.w or "their game failed"))
+  elseif not old or old.s ~= s then
+    log("slot " .. tostring(slot) .. ": " .. s)
+  end
+end)
+
+X.onFrame(function(t)
+  for slot, since in pairs(J.waiting) do
+    local b = J.beat[slot]
+    local heard = math.max(since, b and b.at or 0)
+    if J.paused and J.paused[slot] and t - heard > J.BEAT_TIMEOUT then
+      J.giveUp(slot, "no word from their game for " .. J.BEAT_TIMEOUT .. " s" .. (b and " (last: " .. b.s .. ")" or ""))
+      return
+    end
+    if not (J.paused and J.paused[slot]) and t - since > J.SAVE_TIMEOUT then
+      J.giveUp(slot, "its save wasn't written within " .. J.SAVE_TIMEOUT .. " s")
+      return
+    end
+    if J.arrived[slot] and t - J.arrived[slot] > J.LOAD_TIMEOUT then
+      J.giveUp(slot, "not in " .. J.LOAD_TIMEOUT .. " s after their save arrived")
+      return
+    end
+    if t - since > J.JOIN_TIMEOUT then
+      J.giveUp(slot, "not in after " .. J.JOIN_TIMEOUT .. " s")
+      return
+    end
+  end
+end)
+
+local function lastSavePath()
+  local info, folder = nil, ""
+  pcall(function() info = C.GetLastSaveInfo() end)
+  pcall(function() folder = cstr(C.GetSaveFolderPath()) end)
+  local file = info and cstr(info.filename) or ""
+  if file == "" then return nil end
+  if not file:find("%.xml") then file = file .. ".xml.gz" end
+  return file:find("[/\\]") and file or (folder:gsub("[/\\]$", "") .. "\\" .. file)
+end
+
+RegisterEvent("X4Online.JoinSaved", function(_, slot)
+  local path = lastSavePath()
+  if not path then
+    log("save for slot " .. tostring(slot) .. " done, but the game names no last save")
+    X.send("game|joinfailed|" .. tostring(slot) .. "|no save name")
+    return
+  end
+  J.stats.saves = J.stats.saves + 1
+  J.waiting[tonumber(slot) or slot] = now()
+  J.paused = J.paused or {}
+  J.paused[tonumber(slot) or slot] = true
+  J.beat[tonumber(slot) or slot] = nil
+  pcall(Pause)
+  J.hold(tonumber(slot) or slot, true)
+  log("saved for slot " .. tostring(slot) .. ": " .. path .. "; paused until it is in")
+  X.send("game|joinsave|" .. tostring(slot) .. "|" .. path)
+end)
+
+local function quit(why)
+  if J.quitting then return end
+  J.quitting = true
+  if J.exitMode == "menu" then
+    log("leaving: to the main menu (" .. why .. ")")
+    local ok, e = pcall(QuitModule)
+    if not ok then log("QuitModule failed: " .. tostring(e)) end
+  else
+    log("leaving: closing X4 (" .. why .. ")")
+    local ok, e = pcall(QuitGame)
+    if not ok then log("QuitGame failed: " .. tostring(e)) end
+  end
+end
+local function startLeave()
+  J.leaveAt = now()
+  if X.session and X.session.role == "host" then
+    log("leaving: saving first")
+    J.hostSave(function() AddUITriggeredEvent("X4Online_Join", "Leave", "") end, "the host leaves")
+  else
+    log("leaving: a private save for this player's fog first")
+    AddUITriggeredEvent("X4Online_Join", "FogSave", "")
+  end
+end
+X.on("leave", function() if not J.leaveAt then startLeave() end end)
+X.on("kickleave", function(slot)
+  slot = tonumber(slot)
+  if not (slot and X.session and X.session.role == "host") then return end
+  log("removing slot " .. slot .. ": its game leaves first")
+  X.netSendRecord(slot, "klv", {})
+end)
+X.onNet("klv", function(_, from)
+  if tonumber(from) ~= 1 or J.leaveAt or not (X.session and X.session.role == "joiner") then return end
+  log("the host removes this player: leaving")
+  X.send("game|leaving|kick")
+  startLeave()
+end)
+X.onFrame(function()
+  if J.exitHooked then return end
+  for _, m in ipairs(Menus or {}) do
+    if m.name == "OptionsMenu" and type(m.callbackExit) == "function" then
+      local orig = m.callbackExit
+      m.callbackExit = function(quitting)
+        local role = X.session and X.session.role
+        if (role == "host" or role == "joiner") and not J.leaveAt then
+          J.exitMode = quitting and "quit" or "menu"
+          log("leaving from the game menu (" .. J.exitMode .. ")")
+          X.send("game|leaving|" .. J.exitMode)
+          startLeave()
+          pcall(m.closeMenu, "close")
+          return
+        end
+        return orig(quitting)
+      end
+      J.exitHooked = true
+      return
+    end
+  end
+end)
+RegisterEvent("X4Online.Quit", function() quit("saved") end)
+RegisterEvent("X4Online.FogSaved", function()
+  J.privateDone()
+  local path = lastSavePath()
+  if path and J.isPrivate(path) then X.send("game|fogsave|" .. path)
+  elseif path then log("leave: the last save is " .. path .. ", not the private save; nothing goes to the app") end
+  if MPT_NET and MPT_NET.onPrivateSaved then MPT_NET.onPrivateSaved(path) end
+  quit("fog saved: " .. tostring(path))
+end)
+RegisterEvent("X4Online.Saved", function()
+  local path = lastSavePath()
+  if path then X.send("game|saved|" .. path) end
+end)
+X.onFrame(function(t)
+  if J.leaveAt and not J.quitting and t - J.leaveAt > 30 then quit("no save within 30 s") end
+end)
+
+local CHECKPOINT_EVERY = 600
+J.cp = { at = nil }
+RegisterEvent("X4Online.InView", function() J.cp.at = J.cp.at or now() end)
+X.onFrame(function(t)
+  local c = J.cp
+  if not c.at or J.leaveAt or not (X.session and X.session.role == "joiner") then return end
+  if t - c.at >= CHECKPOINT_EVERY then
+    c.at = t
+    AddUITriggeredEvent("X4Online_Join", "Checkpoint", "")
+  end
+end)
+RegisterEvent("X4Online.CheckpointSaved", function()
+  J.privateDone()
+  local path = lastSavePath()
+  if path and J.isPrivate(path) then X.send("game|progresssave|" .. path)
+  elseif path then log("checkpoint: the last save is " .. path .. ", not the private save; nothing goes to the app") end
+  if MPT_NET and MPT_NET.onPrivateSaved then MPT_NET.onPrivateSaved(path) end
+  log("checkpoint: saved " .. tostring(path) .. "; its fog of war and progress go to the host")
+  if J.hsWait then
+    local hold = J.hsWait == 1
+    J.hsWait = nil
+    X.netSendRecord("all", "hsvd", { s = X.session.slot })
+    if hold and X4OnlinePause then X4OnlinePause.setSaveHold(true) end
+    if X4OnlinePause and X4OnlinePause.takeDeferred then X4OnlinePause.takeDeferred() end
+  end
+end)
+
+local JOINER_STREAM_AGE = 20
+local function joiners()
+  local s = {}
+  for slot in pairs(J.linked) do s[slot] = true end
+  local P = X4OnlinePuppets
+  local t = now()
+  for slot, c in pairs(P and P.clock or {}) do
+    local n = tonumber(slot)
+    if n and n ~= X.session.slot and (c.seen or 0) >= t - JOINER_STREAM_AGE then s[n] = true end
+  end
+  for slot in pairs(J.gone) do s[slot] = nil end
+  return s
+end
+J.hs = nil
+local HS_WAIT = 30
+function J.hostSave(save, why)
+  local wait = (X.session and X.session.role == "host") and joiners() or {}
+  if next(wait) == nil or J.hs then return save() end
+  local P = X4OnlinePause
+  J.hs = { save = save, stage = "pause", at = now(), was = P and P.paused(), done = {}, why = why, wait = wait }
+  X.netSendRecord("all", "hsv", { on = 1 })
+  log("host save (" .. tostring(why) .. "): every joiner told; saving in 0.5 s")
+end
+X.onFrame(function(t)
+  local h = J.hs
+  if not h then return end
+  if h.stage == "saving" and h.lastT and t - h.lastT > 2 then h.at = t end
+  h.lastT = t
+  if h.stage == "pause" and t - h.at >= 0.5 then
+    h.stage = "saving"
+    h.at = t
+    local ok, e = pcall(h.save)
+    if not ok then log("host save failed: " .. tostring(e)) end
+  elseif h.stage == "saving" and t - h.at > 15 then
+    J.hs = nil
+    X.netSendRecord("all", "hsv", { on = 0 })
+    local P = X4OnlinePause
+    if P then P.setSaveHold(false); P.saveStats.last = "declined" end
+    if not h.was then pcall(Unpause) end
+    log("host save: no save within 15 s (X4 declined it); everyone goes on")
+  elseif h.stage == "wait" then
+    local all = true
+    for s in pairs(h.wait) do if not h.done[s] and not J.gone[s] then all = false end end
+    if all or t - h.at > HS_WAIT then
+      J.hs = nil
+      X.netSendRecord("all", "hsv", { on = 0 })
+      local P = X4OnlinePause
+      if P then P.setSaveHold(false) end
+      if not h.was then pcall(Unpause) end
+      if P then P.saveStats.last = all and "all" or "timeout" end
+      local missing, waited = {}, {}
+      for s in pairs(h.wait) do waited[#waited + 1] = tostring(s); if not h.done[s] and not J.gone[s] then missing[#missing + 1] = tostring(s) end end
+      log(string.format("host save done after %.1f s; %s, so everyone goes on (waited for slots %s)", t - h.at, all and "every joiner's checkpoint is written" or ("no checkpoint from slot " .. table.concat(missing, ", ") .. " within 30 s"), table.concat(waited, ", ")))
+    end
+  end
+end)
+pcall(ffi.cdef, "typedef struct { uint32_t mintime; uint32_t maxtime; float factor; } AutosaveIntervalInfo;")
+pcall(ffi.cdef, "AutosaveIntervalInfo GetAutosaveIntervalOption(void);")
+pcall(ffi.cdef, "int GetConfigSetting(const char*const setting);")
+local hsEvery = { at = nil, logged = false }
+X.onFrame(function(t)
+  if not (X.session and X.session.role == "host") then hsEvery.logged = false; return end
+  if hsEvery.at and t - hsEvery.at < 60 then return end
+  hsEvery.at = t
+  local okE, en = pcall(function() return ffi.C.GetConfigSetting("autosave") end)
+  local okI, i = pcall(function() return ffi.C.GetAutosaveIntervalOption() end)
+  local on = not okE or en ~= 0
+  local every = 0
+  if on then
+    every = 600
+    if okI and i.maxtime > 0 then
+      every = i.factor * (i.mintime > 0 and i.mintime or i.maxtime) * 0.9
+    end
+    every = math.max(120, math.floor(every))
+  end
+  pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_hostSaveEvery", every)
+  if not hsEvery.logged then
+    hsEvery.logged = true
+    log(string.format("host autosave: X4 autosave %s (read %s), interval info %s (min %s s, max %s s, factor %s): this mod saves every %d s",
+      on and "on" or "off", tostring(okE), tostring(okI), okI and tostring(i.mintime) or "?", okI and tostring(i.maxtime) or "?",
+      okI and string.format("%.2f", i.factor) or "?", every))
+  end
+end)
+
+RegisterEvent("X4Online.HostAutosave", function()
+  J.hostSave(function() AddUITriggeredEvent("X4Online_Join", "HostAutosave", "") end, "the host's autosave")
+end)
+RegisterEvent("X4Online.HostSaved", function()
+  local h = J.hs
+  if h and h.stage == "saving" then
+    h.stage = "wait"
+    h.at = now()
+    local P = X4OnlinePause
+    if P then P.setSaveHold(true) end
+  elseif not h and X.session and X.session.role == "host" and next(joiners()) ~= nil and next(J.waiting) == nil then
+    X.netSendRecord("all", "hsv", { on = 2 })
+  end
+end)
+X.onNet("hsvd", function(v, from)
+  local h = J.hs
+  if h and tonumber(from) then h.done[tonumber(from)] = true end
+end)
+X.onNet("hsv", function(v)
+  if type(v) ~= "table" or not (X.session and X.session.role == "joiner") then return end
+  local P = X4OnlinePause
+  if v.on == 1 or v.on == 2 then
+    if P then P.saveNotice(v.on == 1) end
+    J.hsWait = v.on == 1 and 1 or 2
+    J.cp.at = now()
+    AddUITriggeredEvent("X4Online_Join", "Checkpoint", "host")
+  else
+    J.hsWait = nil
+    if P then P.setSaveHold(false) end
+  end
+end)
+
+J.HOST_LOST_QUIT = 12
+RegisterEvent("X4Online.HostLost", function(_, why)
+  J.stats.hostLost = (J.stats.hostLost or 0) + 1
+  X.session.role = "none"
+  pcall(Pause)
+  J.hostLostQuitAt = now() + J.HOST_LOST_QUIT
+  X.send("game|hostlost|" .. pipeText(why))
+  log("lost the host (" .. tostring(why) .. "): paused, out of the session; X4 closes in " .. J.HOST_LOST_QUIT .. " s")
+  if MPT_NET and MPT_NET.onHostLost then MPT_NET.onHostLost(why) end
+end)
+X.onFrame(function(t)
+  if not J.hostLostQuitAt or t < J.hostLostQuitAt then return end
+  J.hostLostQuitAt = nil
+  if X.session and X.session.role and X.session.role ~= "none" then return end
+  if MPT_NET and MPT_NET.onHostLostQuit then MPT_NET.onHostLostQuit() end
+  log("closing X4: the host is gone")
+  local ok, e = pcall(QuitGame)
+  if not ok then log("QuitGame failed: " .. tostring(e)) end
+end)
+
+X.onNet("jd", function(value, from)
+  X.netSendRecord(from, "jda", { s = 1 })
+  J.waiting[from] = nil
+  if J.paused then J.paused[from] = nil end
+  J.arrived[from] = nil
+  J.seen = J.seen or {}
+  if J.seen[from] then return end
+  J.seen[from] = true
+  J.hold(from, false)
+  local paused = false
+  pcall(function() paused = C.IsGamePaused() end)
+  if paused then
+    pcall(Unpause)
+    J.stats.unpaused = J.stats.unpaused + 1
+  end
+  log("slot " .. tostring(from) .. " is in" .. (paused and "; unpaused" or ""))
+  X.send("game|joined|" .. tostring(from))
+  AddUITriggeredEvent("X4Online", "NetData", X.wire.toMD({ from = from, channel = "jd", data = value }, X.mdKeyPrefix))
+  J.nextJoin()
+end)
+
+X.onNet("jda", function()
+  J.inRec = nil
+  AddUITriggeredEvent("X4Online_Join", "Acked", "")
+end)
+
+J.IN_RESEND, J.IN_TRIES = 3, 10
+RegisterEvent("X4Online.JoinIn", function(_, body)
+  local slot, swapped, ships, stations = tostring(body or ""):match("^(%d+)|(%d+)|(%d+)|(%d+)$")
+  if not slot then log("=ERROR= join-in record unreadable: " .. tostring(body)) return end
+  local tries = J.inRec and J.inRec.try or 0
+  J.inRec = { rec = { slot = tonumber(slot), swapped = tonumber(swapped), ships = tonumber(ships), stations = tonumber(stations) }, try = tries, at = -math.huge }
+end)
+X.onFrame(function(t)
+  local r = J.inRec
+  if not r or t - r.at < J.IN_RESEND then return end
+  if r.try >= J.IN_TRIES then
+    log("=ERROR= the host never answered slot " .. tostring(r.rec.slot) .. " being in (" .. r.try .. " tries)")
+    J.inRec = nil
+    return
+  end
+  r.try, r.at = r.try + 1, t
+  r.rec.try = r.try
+  local ok, why = X.netSendRecord(1, "jd", r.rec)
+  log("slot " .. tostring(r.rec.slot) .. " is in; told the host (try " .. r.try .. ")" .. (ok and "" or (": not sent, " .. tostring(why))))
+end)
+
+RegisterEvent("X4Online.InView", function(_, slot)
+  X.send("game|inview|" .. tostring(slot))
+  J.dropJoinCopy()
+end)
+
+RegisterEvent("X4Online.SavingProbe", function()
+  AddUITriggeredEvent("X4Online_Join", "Saving", { allowed = J.savingAllowed() and 1 or 0 })
+end)
+
+J.restart = { hello = false, from = nil, done = false }
+RegisterEvent("X4Online.Hello", function() J.restart.hello = true end)
+X.onFrame(function()
+  local r = J.restart
+  if r.done or r.hello or not inGame() then return end
+  local ok, gt = pcall(function() return C.GetCurrentGameTime() end)
+  if not ok then return end
+  r.from = r.from or gt
+  if gt - r.from < 5 then return end
+  r.done = true
+  X.gameLoaded = true
+  log("X4 reloaded its UI mid-game (no hello from MD): telling MD")
+  AddUITriggeredEvent("X4Online", "LuaRestart", tostring(X.session and X.session.role or "none"))
+  if X.session then
+    AddUITriggeredEvent("X4Online", "Role", X.session.role)
+    AddUITriggeredEvent("X4Online", "Session", X.session.slot)
+  end
+end)
+
+log("loaded")

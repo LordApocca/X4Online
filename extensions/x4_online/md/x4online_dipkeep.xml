@@ -1,0 +1,707 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_DipKeep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="On_Slot_Cleared" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online_Slots.Slot_Cleared" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="typeof @Globals.$keep == datatype.table and Globals.$keep.{'$' + event.param}?">
+          <remove_value name="Globals.$keep.{'$' + event.param}" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$ops != datatype.table">
+          <set_value name="Globals.$ops" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$resume != datatype.table">
+          <set_value name="Globals.$resume" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$kept != datatype.table">
+          <set_value name="Globals.$kept" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$keep != datatype.table">
+          <set_value name="Globals.$keep" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$gifts != datatype.list">
+          <set_value name="Globals.$gifts" exact="[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$stats != datatype.table">
+          <set_value name="Globals.$stats" exact="table[ $sent = 0, $kept = 0, $restores = 0, $opsAside = 0, $agentsAside = 0, $agents = 0, $resumed = 0, $costSkipped = 0, $rollKept = 0, $finished = 0, $carried = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Agent_Key" purpose="run_actions">
+      <params>
+        <param name="a" />
+      </params>
+      <actions>
+        <do_if value="not $a">
+          <return value="''" />
+        </do_if>
+        <set_value name="$s" exact="@md.$PlayerAgentTable.{$a}.$Seed" />
+        <do_if value="not $s">
+          <set_value name="$s" exact="@$a.seed" />
+        </do_if>
+        <return value="if $s then '%s'.[($s)i] else ''" />
+      </actions>
+    </library>
+
+    <library name="Key_Of" purpose="run_actions">
+      <params>
+        <param name="o" />
+      </params>
+      <actions>
+        <do_if value="not @$o.exists">
+          <return value="''" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Ref_Key" result="$k">
+          <param name="c" value="$o" />
+        </run_actions>
+        <return value="if $k then $k else ''" />
+      </actions>
+    </library>
+
+    <library name="Params_Of" purpose="run_actions">
+      <params>
+        <param name="op" />
+      </params>
+      <actions>
+        <run_actions ref="Key_Of" result="$st">
+          <param name="o" value="@$op.action.$station" />
+        </run_actions>
+        <run_actions ref="Key_Of" result="$sh">
+          <param name="o" value="@$op.action.$ship" />
+        </run_actions>
+        <set_value name="$w" exact="@$op.action.$ware" />
+        <set_value name="$f1" exact="@$op.action.$faction1" />
+        <set_value name="$f2" exact="@$op.action.$faction2" />
+        <return value="table[ $station = $st, $stc = @$op.action.$station.idcode, $stm = @$op.action.$station.macro.id, $ship = $sh, $shc = @$op.action.$ship.idcode, $shm = @$op.action.$ship.macro.id, $ware = (if $w then $w.id else ''), $f1 = (if $f1 then $f1.id else ''), $f2 = (if $f2 then $f2.id else '') ]" />
+      </actions>
+    </library>
+
+    <library name="Op_Begin" purpose="run_actions">
+      <params>
+        <param name="op" />
+        <param name="cue" />
+        <param name="d" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Agent_Key" result="$key">
+          <param name="a" value="@$op.agent" />
+        </run_actions>
+        <do_if value="$key == ''">
+          <return value="$d" />
+        </do_if>
+        <set_value name="$id" exact="@$op.action.id" />
+        <set_value name="$r" exact="@Globals.$resume.{'$' + $key}" />
+        <set_value name="$roll" exact="null" />
+        <set_value name="$resumed" exact="false" />
+        <do_if value="$r and $r.$a == $id">
+          <remove_value name="Globals.$resume.{'$' + $key}" />
+          <set_value name="$d" exact="[($r.$left)s, global.$X4O_Rate.$opResumeMin].max" />
+          <set_value name="$roll" exact="$r.$roll" />
+          <set_value name="$resumed" exact="true" />
+          <set_value name="Globals.$kept.{'$' + $key}" exact="table[ $cost = true, $roll = $roll ]" />
+          <set_value name="Globals.$stats.$resumed" operation="add" />
+          <set_value name="Globals.$lastResume" exact="table[ $a = $id, $k = $key, $left = $r.$left, $at = player.age ]" />
+          <debug_text text="'[X4Online] diplomacy: operation %s of agent %s started again with %s left (kept since the player left)'.[$id, $key, $d]" filter="general" />
+        </do_if>
+        <run_actions ref="Params_Of" result="$p">
+          <param name="op" value="$op" />
+        </run_actions>
+        <set_value name="Globals.$ops.{'$' + $key}" exact="table[ $op = $op, $cue = $cue, $key = $key, $a = $id, $start = player.age, $dur = $d, $roll = $roll, $p = $p, $gift = (if @$op.action.gift then $op.action.gift.id else ''), $slot = @md.X4Online.Globals.$slot, $resumed = $resumed ]" />
+        <do_if value="$resumed">
+          <run_actions ref="Op_End_Shown" />
+        </do_if>
+        <return value="$d" />
+      </actions>
+    </library>
+
+    <library name="Cost_Kept" purpose="run_actions">
+      <params>
+        <param name="op" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Agent_Key" result="$key">
+          <param name="a" value="@$op.agent" />
+        </run_actions>
+        <set_value name="$k" exact="if $key != '' then @Globals.$kept.{'$' + $key} else null" />
+        <do_if value="$k and $k.$cost">
+          <set_value name="$k.$cost" exact="false" />
+          <set_value name="Globals.$stats.$costSkipped" operation="add" />
+          <debug_text text="'[X4Online] diplomacy: operation %s of agent %s started again: its cost is not taken again'.[@$op.action.id, $key]" filter="general" />
+          <return value="true" />
+        </do_if>
+        <return value="false" />
+      </actions>
+    </library>
+
+    <library name="Roll_Kept" purpose="run_actions">
+      <params>
+        <param name="agent" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Agent_Key" result="$key">
+          <param name="a" value="$agent" />
+        </run_actions>
+        <set_value name="$k" exact="if $key != '' then @Globals.$kept.{'$' + $key} else null" />
+        <do_if value="not $k or typeof @$k.$roll != datatype.table">
+          <return value="null" />
+        </do_if>
+        <set_value name="$r" exact="$k.$roll" />
+        <remove_value name="Globals.$kept.{'$' + $key}" />
+        <set_value name="$o" exact="agentresult.survived" />
+        <do_if value="@$r.$o == 'killed'">
+          <set_value name="$o" exact="agentresult.killed" />
+        </do_if>
+        <do_elseif value="@$r.$o == 'injured'">
+          <set_value name="$o" exact="agentresult.injured" />
+        </do_elseif>
+        <set_value name="Globals.$stats.$rollKept" operation="add" />
+        <return value="[@$r.$s == 1, (if @$r.$b then $r.$b else 'none_supplied'), $o]" />
+      </actions>
+    </library>
+
+    <library name="Roll_Seen" purpose="run_actions">
+      <params>
+        <param name="agent" />
+        <param name="l" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Agent_Key" result="$key">
+          <param name="a" value="$agent" />
+        </run_actions>
+        <set_value name="$e" exact="if $key != '' then @Globals.$ops.{'$' + $key} else null" />
+        <do_if value="$e and typeof $l == datatype.list and $l.count ge 3">
+          <set_value name="$o" exact="'survived'" />
+          <do_if value="$l.{3} == agentresult.killed">
+            <set_value name="$o" exact="'killed'" />
+          </do_if>
+          <do_elseif value="$l.{3} == agentresult.injured">
+            <set_value name="$o" exact="'injured'" />
+          </do_elseif>
+          <set_value name="$e.$roll" exact="table[ $s = (if $l.{1} then 1 else 0), $b = '%s'.[$l.{2}], $o = $o ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Op_Ended" purpose="run_actions">
+      <params>
+        <param name="op" />
+        <param name="done" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Agent_Key" result="$key">
+          <param name="a" value="@$op.agent" />
+        </run_actions>
+        <set_value name="$e" exact="if $key != '' then @Globals.$ops.{'$' + $key} else null" />
+        <do_if value="not $e or $e.$op != $op">
+          <return />
+        </do_if>
+        <do_if value="$done and @$op.action.gift">
+          <set_value name="$tf" exact="@$op.action.$station.owner" />
+          <do_if value="not $tf">
+            <set_value name="$tf" exact="@$op.action.$ship.owner" />
+          </do_if>
+          <do_if value="$tf and player.diplomacygiftknown.{$tf}.{$op.action.gift}">
+            <set_value name="$new" exact="true" />
+            <do_for_each name="$g" in="Globals.$gifts">
+              <do_if value="@$g.{1} == $tf.id and @$g.{2} == $op.action.gift.id">
+                <set_value name="$new" exact="false" />
+              </do_if>
+            </do_for_each>
+            <do_if value="$new">
+              <append_to_list name="Globals.$gifts" exact="[$tf.id, $op.action.gift.id]" />
+            </do_if>
+          </do_if>
+        </do_if>
+        <do_if value="$done and $e.$resumed">
+          <set_value name="Globals.$stats.$finished" operation="add" />
+          <set_value name="Globals.$lastDone" exact="table[ $a = $e.$a, $at = player.age, $left = $e.$dur ]" />
+          <debug_text text="'[X4Online] diplomacy: operation %s of agent %s, started again after the player came back, is done'.[$e.$a, $key]" filter="general" />
+        </do_if>
+        <remove_value name="Globals.$ops.{'$' + $key}" />
+        <remove_value name="Globals.$kept.{'$' + $key}" />
+        <run_actions ref="Op_End_Shown" />
+      </actions>
+    </library>
+
+    <cue name="Op_Completed" instantiate="true">
+      <conditions>
+        <event_diplomacy_action_operation_completed />
+      </conditions>
+      <actions>
+        <run_actions ref="Op_Ended">
+          <param name="op" value="event.param" />
+          <param name="done" value="true" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <cue name="Op_Aborted" instantiate="true">
+      <conditions>
+        <event_diplomacy_action_operation_aborted />
+      </conditions>
+      <actions>
+        <run_actions ref="Op_Ended">
+          <param name="op" value="event.param" />
+          <param name="done" value="false" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <library name="Op_End_Shown" purpose="run_actions">
+      <actions>
+        <set_value name="$l" exact="[]" />
+        <do_for_each name="$k" valuename="$e" in="Globals.$ops">
+          <do_if value="$e.$resumed and @$e.$op.agent">
+            <append_to_list name="$l" exact="table[ $a = $e.$op.agent, $e = $e.$start + $e.$dur ]" />
+          </do_if>
+        </do_for_each>
+        <set_value name="player.entity.$x4o_opEnd" exact="$l" />
+      </actions>
+    </library>
+
+    <library name="Record" purpose="run_actions">
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$me" exact="md.X4Online.Globals.$slot" />
+        <set_value name="$sig" exact="'%s'.[player.influence]" />
+        <set_value name="$ag" exact="[]" />
+        <do_for_each name="$a" in="player.agents.list">
+          <run_actions ref="Agent_Key" result="$key">
+            <param name="a" value="$a" />
+          </run_actions>
+          <do_if value="$key != ''">
+            <set_value name="$of" exact="@md.$PlayerAgentTable.{$a}.$OriginalOwner" />
+            <set_value name="$inj" exact="0" />
+            <do_if value="@$a.$diplomacy_injury_endtime and $a.$diplomacy_injury_endtime gt player.age">
+              <set_value name="$inj" exact="(($a.$diplomacy_injury_endtime - player.age) / 1s)i" />
+            </do_if>
+            <run_actions ref="Key_Of" result="$shk">
+              <param name="o" value="@$a.diplomacy.ship" />
+            </run_actions>
+            <set_value name="$seed" exact="@md.$PlayerAgentTable.{$a}.$Seed" />
+            <do_if value="not $seed">
+              <set_value name="$seed" exact="@$a.seed" />
+            </do_if>
+            <append_to_list name="$ag" exact="table[ $k = $key, $seed = ($seed)i, $of = (if $of then $of.id else ''), $name = $a.name, $sk = [@$a.skill.boarding, @$a.skill.engineering, @$a.skill.management, @$a.skill.piloting, @$a.skill.morale], $en = @$a.$diplomacy_exp_negotiation, $es = @$a.$diplomacy_exp_espionage, $inj = $inj, $ship = $shk, $shc = @$a.diplomacy.ship.idcode, $shm = @$a.diplomacy.ship.macro.id ]" />
+            <set_value name="$sig" exact="'%s;%s:%s:%s:%s:%s'.[$sig, $key, @$a.$diplomacy_exp_negotiation, @$a.$diplomacy_exp_espionage, $shk, if $inj gt 0 then 1 else 0]" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$ops" exact="[]" />
+        <do_for_each name="$k" valuename="$e" in="Globals.$ops">
+          <do_if value="$e.$slot == $me and @$e.$op.exists">
+            <set_value name="$left" exact="$e.$dur - (player.age - $e.$start)" />
+            <append_to_list name="$ops" exact="table[ $k = (if typeof @$e.$key == datatype.string then $e.$key else $k), $a = $e.$a, $p = $e.$p, $gift = $e.$gift, $left = (if $left gt 0s then ($left / 1s)i else 0), $roll = $e.$roll ]" />
+            <set_value name="$sig" exact="'%s;op %s:%s:%s'.[$sig, $k, $e.$a, if $e.$roll then 1 else 0]" />
+          </do_if>
+        </do_for_each>
+        <do_if value="typeof @Globals.$carry == datatype.table">
+          <do_for_each name="$x" in="if typeof @Globals.$carry.$ag == datatype.list then Globals.$carry.$ag else []">
+            <append_to_list name="$ag" exact="$x" />
+          </do_for_each>
+          <do_for_each name="$x" in="if typeof @Globals.$carry.$ops == datatype.list then Globals.$carry.$ops else []">
+            <append_to_list name="$ops" exact="$x" />
+          </do_for_each>
+          <set_value name="$sig" exact="$sig + ';carry %s %s'.[@Globals.$carry.$ag.count, @Globals.$carry.$ops.count]" />
+        </do_if>
+        <set_value name="$sig" exact="$sig + ';gk %s'.[Globals.$gifts.count]" />
+        <return value="table[ $inf = player.influence, $ag = $ag, $ops = $ops, $gk = Globals.$gifts.clone, $na = $ag.count, $no = $ops.count, $sig = $sig ]" />
+      </actions>
+    </library>
+
+    <library name="Send" purpose="run_actions">
+      <params>
+        <param name="always" default="false" />
+      </params>
+      <actions>
+        <run_actions ref="Record" result="$r" />
+        <do_if value="$always or $r.$sig != @Globals.$sentSig or not Globals.$sentAt? or player.age ge Globals.$sentAt + global.$X4O_Rate.$progResend">
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $h, $channel = 'dpk', $data = $r ]" />
+          <set_value name="Globals.$sentSig" exact="$r.$sig" />
+          <set_value name="Globals.$sentAt" exact="player.age" />
+          <set_value name="Globals.$stats.$sent" operation="add" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="In_View" purpose="run_actions">
+      <actions>
+        <return value="@md.X4Online.Globals.$role == 'joiner' and @md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot and @Globals.$restoredFor == md.X4Online.Globals.$slot" />
+      </actions>
+    </library>
+
+    <cue name="Keep_Tick" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$restoredFor == md.X4Online.Globals.$slot and not @md.X4Online_Join.Globals.$fogSaving" />
+      </conditions>
+      <actions>
+        <run_actions ref="In_View" result="$on" />
+        <do_if value="$on">
+          <run_actions ref="Send" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Keep_Leave" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'FogSave'" />
+      </conditions>
+      <actions>
+        <run_actions ref="In_View" result="$on" />
+        <do_if value="$on">
+          <run_actions ref="Send">
+            <param name="always" value="true" />
+          </run_actions>
+          <debug_text text="'[X4Online] diplomacy: leaving: this player diplomacy sent to the host (influence %s, %s agents, %s operations)'.[player.influence, player.agents.list.count, Globals.$ops.keys.count]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Dpk" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'dpk' and @md.X4Online.Globals.$role == 'host' and @event.param.$from gt 1" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$d" exact="event.param.$data" />
+        <set_value name="Globals.$keep.{'$' + event.param.$from}" exact="table[ $inf = (if @$d.$inf then ($d.$inf)i else 0), $ag = (if typeof @$d.$ag == datatype.list then $d.$ag else []), $ops = (if typeof @$d.$ops == datatype.list then $d.$ops else []), $gk = (if typeof @$d.$gk == datatype.list then $d.$gk else []), $at = player.age ]" />
+        <set_value name="Globals.$stats.$kept" operation="add" />
+      </actions>
+    </cue>
+
+    <cue name="Restore_Start" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online_Join.Prog_Restore" />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$restoredFor != md.X4Online.Globals.$slot and not @Globals.$restoring" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$me" exact="md.X4Online.Globals.$slot" />
+        <set_value name="Globals.$rec" exact="@Globals.$keep.{'$' + $me}" />
+        <set_value name="Globals.$restoring" exact="true" />
+        <set_value name="Globals.$restoreAt" exact="player.age" />
+        <run_actions ref="Set_Aside" />
+        <set_value name="$want" exact="if @Globals.$rec.$inf then (Globals.$rec.$inf)i else 0" />
+        <set_value name="$had" exact="player.influence" />
+        <do_if value="$want != $had">
+          <apply_player_influence influence="$want - $had" />
+        </do_if>
+        <set_value name="Globals.$gifts" exact="[]" />
+        <do_for_each name="$g" in="if typeof @Globals.$rec.$gk == datatype.list then Globals.$rec.$gk else []">
+          <set_value name="$f" exact="if typeof $g == datatype.list and typeof @$g.{1} == datatype.string then @faction.{$g.{1}} else null" />
+          <set_value name="$w" exact="if typeof $g == datatype.list and typeof @$g.{2} == datatype.string then @ware.{$g.{2}} else null" />
+          <do_if value="$f and $w">
+            <set_diplomacy_gift_known faction="$f" ware="$w" />
+            <append_to_list name="Globals.$gifts" exact="[$f.id, $w.id]" />
+          </do_if>
+        </do_for_each>
+        <debug_text text="'[X4Online] diplomacy: this player is back (slot %s): influence %s (was %s, the host save), record %s agents and %s operations'.[$me, player.influence, $had, @Globals.$rec.$ag.count, @Globals.$rec.$ops.count]" filter="general" />
+      </actions>
+    </cue>
+
+    <library name="Set_Aside" purpose="run_actions">
+      <actions>
+        <set_value name="$me" exact="md.X4Online.Globals.$slot" />
+        <set_value name="$keys" exact="[]" />
+        <do_for_each name="$k" valuename="$e" in="Globals.$ops">
+          <do_if value="$e.$slot != $me">
+            <append_to_list name="$keys" exact="$k" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$k" in="$keys">
+          <set_value name="$e" exact="Globals.$ops.{$k}" />
+          <remove_value name="Globals.$ops.{$k}" />
+          <do_if value="@$e.$cue.exists">
+            <cancel_cue cue="$e.$cue" />
+          </do_if>
+          <do_if value="@$e.$op.exists">
+            <complete_diplomacy_action_operation operation="$e.$op" success="false" agentresult="agentresult.survived" />
+          </do_if>
+          <set_value name="Globals.$stats.$opsAside" operation="add" />
+        </do_for_each>
+        <set_value name="$agA" exact="@md.NPC_Agent.AgentsActivated" />
+        <set_value name="$clean" exact="@$agA.exists and ($agA.state == cuestate.active or $agA.state == cuestate.complete)" />
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$a" in="player.agents.list">
+          <do_if value="$clean and typeof @md.$PlayerAgentTable == datatype.table and md.$PlayerAgentTable.{$a}?">
+            <signal_cue_instantly cue="md.NPC_Agent.AgentCleanUp" param="$a" />
+          </do_if>
+          <do_else>
+            <dismiss_diplomacy_agent agent="$a" />
+          </do_else>
+          <set_value name="$n" operation="add" />
+        </do_for_each>
+        <set_value name="Globals.$stats.$agentsAside" exact="Globals.$stats.$agentsAside + $n" />
+        <set_value name="Globals.$resume" exact="table[]" />
+        <set_value name="Globals.$kept" exact="table[]" />
+        <remove_value name="Globals.$carry" />
+        <do_if value="$keys.count + $n gt 0">
+          <debug_text text="'[X4Online] diplomacy: the host save brought %s operations and %s agents of the host: set aside in this game'.[$keys.count, $n]" filter="general" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Restore_Tick" instantiate="true" checkinterval="3s">
+      <conditions>
+        <check_value value="@Globals.$restoring" />
+      </conditions>
+      <actions>
+        <set_value name="$rec" exact="Globals.$rec" />
+        <set_value name="$agList" exact="if typeof @$rec.$ag == datatype.list then $rec.$ag else []" />
+        <set_value name="$opList" exact="if typeof @$rec.$ops == datatype.list then $rec.$ops else []" />
+        <set_value name="$hq" exact="@player.headquarters" />
+        <set_value name="$agA" exact="@md.NPC_Agent.AgentsActivated" />
+        <set_value name="$ready" exact="$agList.count == 0 or (@md.X4Online_Embassy.Globals.$done and @$hq.isoperational and $hq.owner == faction.player and @$agA.exists and ($agA.state == cuestate.active or $agA.state == cuestate.complete) and ($opList.count == 0 or (@md.Diplomacy.AgentManagement.exists and md.Diplomacy.AgentManagement.state != cuestate.waiting)))" />
+        <set_value name="$over" exact="player.age ge Globals.$restoreAt + global.$X4O_Rate.$dipRestoreMax" />
+        <do_if value="$ready or $over">
+          <set_value name="Globals.$restoring" exact="false" />
+          <set_value name="$carry" exact="table[ $ag = [], $ops = [] ]" />
+          <set_value name="$made" exact="table[]" />
+          <do_if value="$ready">
+            <do_for_each name="$e" in="$agList">
+              <run_actions ref="Agent_Make" result="$a">
+                <param name="e" value="$e" />
+              </run_actions>
+              <do_if value="$a">
+                <set_value name="$made.{'$' + $e.$k}" exact="$a" />
+              </do_if>
+              <do_else>
+                <append_to_list name="$carry.$ag" exact="$e" />
+              </do_else>
+            </do_for_each>
+          </do_if>
+          <do_else>
+            <set_value name="$carry.$ag" exact="$agList.clone" />
+          </do_else>
+          <set_value name="$started" exact="0" />
+          <do_for_each name="$e" in="$opList">
+            <set_value name="$a" exact="if typeof @$e.$k == datatype.string then @$made.{'$' + $e.$k} else null" />
+            <set_value name="$ok" exact="false" />
+            <do_if value="$a">
+              <run_actions ref="Op_Make" result="$ok">
+                <param name="e" value="$e" />
+                <param name="a" value="$a" />
+              </run_actions>
+            </do_if>
+            <do_if value="$ok">
+              <set_value name="$started" operation="add" />
+            </do_if>
+            <do_else>
+              <append_to_list name="$carry.$ops" exact="$e" />
+            </do_else>
+          </do_for_each>
+          <do_if value="$carry.$ag.count + $carry.$ops.count gt 0">
+            <set_value name="Globals.$carry" exact="$carry" />
+            <set_value name="Globals.$stats.$carried" exact="Globals.$stats.$carried + $carry.$ag.count + $carry.$ops.count" />
+          </do_if>
+          <set_value name="Globals.$restoredFor" exact="md.X4Online.Globals.$slot" />
+          <set_value name="Globals.$stats.$restores" operation="add" />
+          <set_value name="Globals.$last" exact="table[ $at = player.age, $inf = player.influence, $ag = $agList.count, $ops = $opList.count, $made = $made.keys.count, $started = $started, $carry = $carry.$ag.count + $carry.$ops.count, $ready = $ready ]" />
+          <debug_text text="'[X4Online] diplomacy: this player diplomacy back: %s of %s agents made again, %s of %s operations started again, %s kept for later (agents could be placed: %s)'.[$made.keys.count, $agList.count, $started, $opList.count, $carry.$ag.count + $carry.$ops.count, $ready]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Carry_Tick" instantiate="true" checkinterval="10s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$restoredFor == md.X4Online.Globals.$slot and typeof @Globals.$carry.$ops == datatype.list and Globals.$carry.$ops.count gt 0" />
+        <check_value value="@md.Diplomacy.AgentManagement.exists and md.Diplomacy.AgentManagement.state != cuestate.waiting" />
+      </conditions>
+      <actions>
+        <set_value name="$left" exact="[]" />
+        <do_for_each name="$e" in="Globals.$carry.$ops">
+          <set_value name="$a" exact="null" />
+          <do_for_each name="$x" in="player.agents.list">
+            <run_actions ref="Agent_Key" result="$xk">
+              <param name="a" value="$x" />
+            </run_actions>
+            <do_if value="not $a and $xk != '' and $xk == @$e.$k">
+              <set_value name="$a" exact="$x" />
+            </do_if>
+          </do_for_each>
+          <set_value name="$ok" exact="false" />
+          <do_if value="$a">
+            <run_actions ref="Op_Make" result="$ok">
+              <param name="e" value="$e" />
+              <param name="a" value="$a" />
+            </run_actions>
+          </do_if>
+          <do_if value="$ok">
+            <set_value name="Globals.$stats.$carryStarted" exact="@Globals.$stats.$carryStarted + 1" />
+            <debug_text text="'[X4Online] diplomacy: operation %s of agent %s, kept for later, started again now'.[@$e.$a, @$e.$k]" filter="general" />
+          </do_if>
+          <do_else>
+            <append_to_list name="$left" exact="$e" />
+          </do_else>
+        </do_for_each>
+        <set_value name="Globals.$carry.$ops" exact="$left" />
+      </actions>
+    </cue>
+
+    <library name="Agent_Make" purpose="run_actions">
+      <params>
+        <param name="e" />
+      </params>
+      <actions>
+        <set_value name="$of" exact="if typeof @$e.$of == datatype.string and $e.$of != '' then @faction.{$e.$of} else null" />
+        <do_if value="not $of or not @$e.$seed">
+          <return value="null" />
+        </do_if>
+        <set_value name="$seed" exact="($e.$seed)i" />
+        <set_value name="$sk" exact="if typeof @$e.$sk == datatype.list and $e.$sk.count == 5 then $e.$sk else [0, 0, 0, 0, 0]" />
+        <create_cue_actor name="$a" cue="md.NPC_Agent.AgentsActivated" seed="$seed">
+          <select tags="tag.agent" faction="$of" />
+          <name name="$e.$name" />
+          <skills>
+            <skill type="boarding" exact="($sk.{1})i" />
+            <skill type="engineering" exact="($sk.{2})i" />
+            <skill type="management" exact="($sk.{3})i" />
+            <skill type="piloting" exact="($sk.{4})i" />
+            <skill type="morale" exact="($sk.{5})i" />
+          </skills>
+          <owner exact="$of" />
+        </create_cue_actor>
+        <do_if value="not $a">
+          <return value="null" />
+        </do_if>
+        <set_entity_traits entity="$a" missionactor="false" customhandler="true" subtitlename="true" />
+        <set_entity_type entity="$a" type="entitytype.agent" />
+        <add_actor_to_room actor="$a" object="player.headquarters.controlroom" result="$placed" />
+        <set_value name="$a.$diplomacy_exp_negotiation" exact="if @$e.$en then ($e.$en)i else 0" />
+        <set_value name="$a.$diplomacy_exp_espionage" exact="if @$e.$es then ($e.$es)i else 0" />
+        <do_if value="@$e.$inj gt 0">
+          <set_value name="$a.$diplomacy_injury_endtime" exact="player.age + ($e.$inj)s" />
+        </do_if>
+        <do_if value="typeof @md.$PlayerAgentTable != datatype.table">
+          <set_value name="md.$PlayerAgentTable" exact="table[]" />
+        </do_if>
+        <set_value name="md.$PlayerAgentTable.{$a}" exact="table[ $State = ['hq_available', player.headquarters], $OriginalOwner = $of, $Seed = $seed ]" />
+        <recruit_diplomacy_agent agent="$a" />
+        <set_value name="player.entity.$x4ep1_diplomacy_agent" exact="true" />
+        <set_owner object="$a" faction="faction.player" />
+        <signal_cue_instantly cue="md.NPC_Agent.Update_AgentPlacement" param="[$a, ['hq_available']]" />
+        <do_if value="typeof @$e.$ship == datatype.string and $e.$ship != ''">
+          <run_actions ref="md.X4Online_Docking.Find_Shown" result="$sh">
+            <param name="k" value="$e.$ship" />
+            <param name="c" value="@$e.$shc" />
+            <param name="m" value="@$e.$shm" />
+          </run_actions>
+          <do_if value="@$sh.isoperational and $sh.owner == faction.player">
+            <assign_diplomacy_ship agent="$a" ship="$sh" />
+          </do_if>
+        </do_if>
+        <set_value name="Globals.$stats.$agents" operation="add" />
+        <debug_text text="'[X4Online] diplomacy: agent %s (%s, of %s) made again for this player; placed %s, ship %s'.[$a.name, $e.$k, $of.id, $placed, @$a.diplomacy.ship.knownname]" filter="general" />
+        <return value="$a" />
+      </actions>
+    </library>
+
+    <library name="Op_Make" purpose="run_actions">
+      <params>
+        <param name="e" />
+        <param name="a" />
+      </params>
+      <actions>
+        <set_value name="$id" exact="if typeof @$e.$a == datatype.string then $e.$a else ''" />
+        <do_if value="$id == '' or not diplomacy.action.{$id}.exists">
+          <debug_text text="'[X4Online] diplomacy: operation %s of agent %s is no action of this game (kept for later)'.[$id, @$e.$k]" filter="general" />
+          <return value="false" />
+        </do_if>
+        <set_value name="$p" exact="if typeof @$e.$p == datatype.table then $e.$p else table[]" />
+        <set_value name="$st" exact="null" />
+        <set_value name="$sh" exact="null" />
+        <do_if value="typeof @$p.$station == datatype.string and $p.$station != ''">
+          <run_actions ref="md.X4Online_Docking.Find_Shown" result="$st">
+            <param name="k" value="$p.$station" />
+            <param name="c" value="@$p.$stc" />
+            <param name="m" value="@$p.$stm" />
+          </run_actions>
+          <do_if value="not @$st.isoperational">
+            <debug_text text="'[X4Online] diplomacy: operation %s of agent %s: its station %s is not found here yet (kept, tried again)'.[$id, @$e.$k, $p.$station]" filter="general" chance="if @Globals.$stats.$opWaitLog lt 6 then 100 else 0" />
+            <set_value name="Globals.$stats.$opWaitLog" exact="@Globals.$stats.$opWaitLog + 1" />
+            <return value="false" />
+          </do_if>
+        </do_if>
+        <do_if value="typeof @$p.$ship == datatype.string and $p.$ship != ''">
+          <run_actions ref="md.X4Online_Docking.Find_Shown" result="$sh">
+            <param name="k" value="$p.$ship" />
+            <param name="c" value="@$p.$shc" />
+            <param name="m" value="@$p.$shm" />
+          </run_actions>
+          <do_if value="not @$sh.isoperational">
+            <debug_text text="'[X4Online] diplomacy: operation %s of agent %s: its ship %s is not found here yet (kept, tried again)'.[$id, @$e.$k, $p.$ship]" filter="general" chance="if @Globals.$stats.$opWaitLog lt 6 then 100 else 0" />
+            <set_value name="Globals.$stats.$opWaitLog" exact="@Globals.$stats.$opWaitLog + 1" />
+            <return value="false" />
+          </do_if>
+        </do_if>
+        <set_value name="$w" exact="if typeof @$p.$ware == datatype.string and $p.$ware != '' then @ware.{$p.$ware} else null" />
+        <set_value name="$f1" exact="if typeof @$p.$f1 == datatype.string and $p.$f1 != '' then @faction.{$p.$f1} else null" />
+        <set_value name="$f2" exact="if typeof @$p.$f2 == datatype.string and $p.$f2 != '' then @faction.{$p.$f2} else null" />
+        <set_value name="$gift" exact="if typeof @$e.$gift == datatype.string and $e.$gift != '' then @ware.{$e.$gift} else null" />
+        <set_value name="$k" exact="if typeof @$e.$k == datatype.string then $e.$k else ''" />
+        <set_value name="Globals.$resume.{'$' + $k}" exact="table[ $a = $id, $left = (if @$e.$left gt 0 then $e.$left else 0), $roll = (if typeof @$e.$roll == datatype.table then $e.$roll else null) ]" />
+        <set_value name="$op" exact="null" />
+        <do_if value="$st and $w">
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a">
+            <param name="station" value="$st" />
+            <param name="ware" value="$w" />
+          </create_diplomacy_action_operation>
+        </do_if>
+        <do_elseif value="$st and $gift">
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a" gift="$gift">
+            <param name="station" value="$st" />
+          </create_diplomacy_action_operation>
+        </do_elseif>
+        <do_elseif value="$st">
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a">
+            <param name="station" value="$st" />
+          </create_diplomacy_action_operation>
+        </do_elseif>
+        <do_elseif value="$sh">
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a">
+            <param name="ship" value="$sh" />
+          </create_diplomacy_action_operation>
+        </do_elseif>
+        <do_elseif value="$f1 and $f2">
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a">
+            <param name="faction1" value="$f1" />
+            <param name="faction2" value="$f2" />
+          </create_diplomacy_action_operation>
+        </do_elseif>
+        <do_else>
+          <create_diplomacy_action_operation result="$op" action="$id" owner="faction.player" agent="$a" />
+        </do_else>
+        <do_if value="not $op">
+          <remove_value name="Globals.$resume.{'$' + $k}" />
+          <debug_text text="'[X4Online] diplomacy: operation %s of agent %s could not be made again (kept for later)'.[$id, $k]" filter="general" />
+          <return value="false" />
+        </do_if>
+        <start_diplomacy_action_operation operation="$op" />
+        <return value="true" />
+      </actions>
+    </library>
+
+  </cues>
+</mdscript>

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_View" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$shown" exact="table[]" />
+        <set_value name="$guns" exact="table[]" />
+        <set_value name="$stats" exact="table[ $shownN = 0, $hidN = 0, $off = 0, $on = 0 ]" />
+      </actions>
+    </cue>
+
+    <library name="Hide_Copy" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="pk" />
+      </params>
+      <actions>
+        <set_value name="$x" exact="if @$k then @md.X4Online_Authority.Globals.$local.{'$' + $k} else null" />
+        <do_if value="@$x.exists and Globals.$shown? and Globals.$shown.{$x}?">
+          <run_actions ref="md.X4Online_Puppets.Hide_Under">
+            <param name="x" value="$x" />
+            <param name="pk" value="$pk" />
+          </run_actions>
+          <remove_value name="Globals.$shown.{$x}" />
+          <set_value name="Globals.$stats.$hidN" exact="@Globals.$stats.$hidN + 1" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Wants_Shown" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <set_value name="$auth" exact="md.X4Online_Authority.Globals" />
+        <do_if value="not @$s.isoperational or not @$s.sector or @$s.dock or @md.X4Online_State.Registry.$aboard.{$s} or (md.X4Online_Drift.Globals.$moDk? and md.X4Online_Drift.Globals.$moDk.{$s}?)">
+          <return value="false" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Sector_Runner" result="$o">
+          <param name="sec" value="$s.sector" />
+        </run_actions>
+        <do_if value="not $o or $o == md.X4Online.Globals.$slot">
+          <return value="false" />
+        </do_if>
+        <set_value name="$k" exact="@$auth.$keyOf.{$s}" />
+        <set_value name="$pk" exact="if $k then @md.X4Online_Puppets.Globals.$byKey.{'$' + $k} else null" />
+        <do_if value="$pk and @md.X4Online_Puppets.Globals.$puppets.{$pk}.$ship.exists and md.X4Online_Puppets.Globals.$puppets.{$pk}.$ship != $s">
+          <return value="false" />
+        </do_if>
+        <do_if value="typeof @md.X4Online_Puppets.Globals.$mapHid == datatype.table and md.X4Online_Puppets.Globals.$mapHid.{$s}?">
+          <return value="false" />
+        </do_if>
+        <return value="true" />
+      </actions>
+    </library>
+
+    <cue name="Show_Tick" instantiate="true" checkinterval="2s">
+      <conditions>
+        <check_value value="Globals.$shown? and (@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner' or Globals.$shown.keys.count gt 0 or Globals.$guns.keys.count gt 0)" />
+      </conditions>
+      <actions>
+        <set_value name="$host" exact="@md.X4Online.Globals.$role == 'host'" />
+        <set_value name="$inSession" exact="$host or (@md.X4Online.Globals.$role == 'joiner' and @md.X4Online.Globals.$slot gt 0 and @md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot)" />
+        <set_value name="$auth" exact="md.X4Online_Authority.Globals" />
+        <set_value name="$reg" exact="@md.X4Online_State.Registry.$parked" />
+        <set_value name="$want" exact="table[]" />
+        <do_if value="$inSession">
+          <set_value name="$cands" exact="if typeof @$auth.$parkedShip == datatype.table then $auth.$parkedShip.keys.list else []" />
+          <do_if value="typeof $reg == datatype.table">
+            <do_for_each name="$s" in="$reg.keys.list">
+              <do_if value="$cands.indexof.{$s} == 0">
+                <append_to_list name="$cands" exact="$s" />
+              </do_if>
+            </do_for_each>
+          </do_if>
+          <do_for_each name="$s" in="$cands">
+            <do_if value="$host or @$s.owner == faction.player">
+              <run_actions ref="Wants_Shown" result="$ok">
+                <param name="s" value="$s" />
+              </run_actions>
+              <do_if value="$ok">
+                <set_value name="$want.{$s}" exact="true" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_for_each name="$s" in="$want.keys.list">
+          <do_if value="not Globals.$shown.{$s}?">
+            <set_object_hidden object="$s" hidden="false" />
+            <set_value name="Globals.$shown.{$s}" exact="player.age" />
+            <set_value name="Globals.$stats.$shownN" exact="@Globals.$stats.$shownN + 1" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$s" in="Globals.$shown.keys.list">
+          <do_if value="not $want.{$s}?">
+            <do_if value="@$s.exists and ((typeof @$auth.$parkedShip == datatype.table and $auth.$parkedShip.{$s}?) or (typeof $reg == datatype.table and $reg.{$s}?))">
+              <set_object_hidden object="$s" hidden="true" />
+            </do_if>
+            <remove_value name="Globals.$shown.{$s}" />
+          </do_if>
+        </do_for_each>
+        <do_if value="player.age ge @Globals.$gunsAt + global.$X4O_Rate.$gunsEvery">
+          <set_value name="Globals.$gunsAt" exact="player.age" />
+          <set_value name="$gw" exact="table[]" />
+          <do_if value="$host and typeof @$auth.$owner == datatype.table and $auth.$owner.keys.count gt 0">
+            <find_station name="$sts" space="player.galaxy" multiple="true" />
+            <do_for_each name="$st" in="$sts">
+              <do_if value="@$st.sector and not (@global.$X4O_EmpireFac.indexof.{$st.owner} gt 0)">
+                <set_value name="$o" exact="@$auth.$owner.{'$' + $st.sector.macro.id}" />
+                <do_if value="$o and $o != md.X4Online.Globals.$slot">
+                  <set_value name="$gw.{$st}" exact="true" />
+                </do_if>
+              </do_if>
+            </do_for_each>
+          </do_if>
+          <set_value name="$off" exact="[]" />
+          <set_value name="$on" exact="[]" />
+          <do_for_each name="$st" in="$gw.keys.list">
+            <do_if value="not Globals.$guns.{$st}?">
+              <append_to_list name="$off" exact="$st" />
+              <set_value name="Globals.$guns.{$st}" exact="true" />
+            </do_if>
+          </do_for_each>
+          <do_for_each name="$st" in="Globals.$guns.keys.list">
+            <do_if value="not $gw.{$st}?">
+              <do_if value="@$st.exists">
+                <append_to_list name="$on" exact="$st" />
+              </do_if>
+              <remove_value name="Globals.$guns.{$st}" />
+            </do_if>
+          </do_for_each>
+          <do_if value="$off.count + $on.count gt 0">
+            <do_if value="typeof @player.entity.$x4o_guns == datatype.list">
+              <append_to_list name="player.entity.$x4o_guns" exact="table[ $off = $off, $on = $on ]" />
+            </do_if>
+            <do_else>
+              <set_value name="player.entity.$x4o_guns" exact="[table[ $off = $off, $on = $on ]]" />
+            </do_else>
+            <raise_lua_event name="'X4Online.StationGuns'" />
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Guns_Done" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_View'" control="'Guns'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$stats.$off" exact="@Globals.$stats.$off + @event.param3.$off" />
+        <set_value name="Globals.$stats.$on" exact="@Globals.$stats.$on + @event.param3.$on" />
+        <set_value name="Globals.$stats.$gunsBad" exact="@Globals.$stats.$gunsBad + @event.param3.$bad" />
+        <debug_text text="'[X4Online] view: station turrets held %s, armed again %s, refused %s (held now %s)'.[@event.param3.$off, @event.param3.$on, @event.param3.$bad, Globals.$guns.keys.count]" filter="general" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/init[1]/do_if[3][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[5]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/run_script[1]/param[4][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[9]/do_if[1][@value='this.assignedcontrolled.isplayerowned and not $longidle?']/@value">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0) and not $longidle?</replace>
+</diff>

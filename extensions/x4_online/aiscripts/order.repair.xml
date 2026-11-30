@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[5][@default='if this.ship.isplayerowned then this.ship.repairprice else -1Cr']/@default">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship.repairprice else -1Cr</replace>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[6][@default='this.ship.isplayerowned']/@default">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[1]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_elseif[1]/do_if[1]/write_to_logbook[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_elseif[1][@value='$destination.isplayerowned']" pos="after">
+    <do_elseif value="@global.$X4O_SlotFac.indexof.{@$destination.owner} gt 0 and not (@global.$X4O_EmpireFac.indexof.{this.owner} gt 0)">
+      <set_value name="$repairprice" exact="this.ship.repairprice" />
+      <transfer_money from="this.owner" to="$destination" amount="$repairprice" />
+      <do_if value="$destination.isclass.station">
+        <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = $destination, $kind = 'log', $cat = 'upkeep', $title = {1016,152}, $text = {1016,98}.[this.assignedcontrolled.knownname, this.assignedcontrolled.idcode, $destination.knownname, $destination.idcode, $repairprice.formatted.default], $money = $repairprice, $fac = this.assignedcontrolled.owner ]" />
+      </do_if>
+    </do_elseif>
+  </add>
+</diff>

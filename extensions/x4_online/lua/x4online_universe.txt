@@ -1,0 +1,32 @@
+if X4ONLINE_UNIVERSE_LOADED then return end
+X4ONLINE_UNIVERSE_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+pcall(ffi.cdef, "typedef uint64_t UniverseID;")
+pcall(ffi.cdef, "UniverseID GetPlayerID(void);")
+local U = { hello = nil }
+X4OnlineUniverse = U
+
+local function read(key)
+  local ok, v = pcall(function()
+    return GetNPCBlackboard(ConvertStringTo64Bit(tostring(ffi.C.GetPlayerID())), key)
+  end)
+  return ok and type(v) == "string" and v or nil
+end
+
+U.heard = false
+RegisterEvent("X4Online.Hello", function() U.heard = true end)
+X.onFrame(function()
+  if not X.gameLoaded or not X.slot or not U.heard then return end
+  local h = read("$x4o_hello")
+  if not h or h == U.hello then return end
+  U.hello = h
+  X.send("game|universe|" .. (read("$x4o_universe") or "") .. "|" .. h)
+end)
+
+X.on("universe", function(id)
+  id = (id or ""):match("^[%w]+$")
+  if not id then return end
+  AddUITriggeredEvent("X4Online", "Universe", id)
+end)

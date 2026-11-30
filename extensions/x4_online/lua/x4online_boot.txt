@@ -1,0 +1,174 @@
+if MPT_F21_LOADED then return end
+MPT_F21_LOADED = true
+local via = MPT_F21_VIA or "require"
+
+local ffi = require("ffi")
+local C = ffi.C
+for _, d in ipairs({
+  "bool IsStartmenu();",
+  "const char* GetStartmenuParam(void);",
+  "bool IsSaveListLoadingComplete(void);",
+  "void ReloadSaveList(void);",
+  "const char* GetSaveFolderPath(void);",
+  "bool DeleteSavegame(const char* filename);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local BOOT = "mpt_f21_boot"
+
+local function log(s)
+  DebugError("[MPTEST] " .. s)
+end
+
+local function try(fn)
+  local ok, v = pcall(fn)
+  if ok then return v end
+  return "error: " .. tostring(v)
+end
+
+local function cstr(p)
+  if p == nil then return "nil" end
+  return ffi.string(p)
+end
+
+local function after(seconds, fn)
+  local t0 = getElapsedTime()
+  local tick
+  tick = function()
+    if getElapsedTime() - t0 >= seconds then
+      RemoveScript("onUpdate", tick)
+      fn()
+    end
+  end
+  SetScript("onUpdate", tick)
+end
+
+local function withSaves(fn)
+  pcall(function() C.ReloadSaveList() end)
+  local t0 = getElapsedTime()
+  local tick
+  tick = function()
+    local complete = try(function() return C.IsSaveListLoadingComplete() end)
+    if complete == true or getElapsedTime() - t0 > 30 then
+      RemoveScript("onUpdate", tick)
+      local ok, list = pcall(GetSaveList)
+      if not ok or type(list) ~= "table" then
+        log(string.format("F21 GetSaveList() pcall=%s value=%s; retrying with Helper.validSaveFilenames", tostring(ok), tostring(list)))
+        ok, list = pcall(GetSaveList, Helper and Helper.validSaveFilenames)
+      end
+      if not ok or type(list) ~= "table" then
+        log(string.format("RESULT F21 save_list status=FAIL pcall=%s value=%s complete=%s", tostring(ok), tostring(list), tostring(complete)))
+        list = {}
+      end
+      fn(list, complete)
+    end
+  end
+  SetScript("onUpdate", tick)
+end
+
+local function entries(list)
+  local out = {}
+  for _, e in pairs(list) do
+    if type(e) == "table" then out[#out + 1] = e end
+  end
+  return out
+end
+
+local function find(list, name)
+  for _, e in ipairs(entries(list)) do
+    if type(e.filename) == "string" and string.find(e.filename, name, 1, true) then return e end
+  end
+  return nil
+end
+
+local function describe(e)
+  local keys = {}
+  for k in pairs(e) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+  local parts = {}
+  for _, k in ipairs(keys) do parts[#parts + 1] = tostring(k) .. "=" .. tostring(e[k]) end
+  return table.concat(parts, " ")
+end
+
+local function logList(why, list, complete)
+  local all = entries(list)
+  local names = {}
+  for i, e in ipairs(all) do
+    if i <= 40 then names[#names + 1] = string.format("%s(%s)", tostring(e.filename), tostring(e.rawtime)) end
+  end
+  log(string.format("F21 %s save_list complete=%s count=%d: %s", why, tostring(complete), #all, table.concat(names, ", ")))
+  if all[1] then log("F21 " .. why .. " first entry: " .. describe(all[1])) end
+  local boot = find(list, BOOT)
+  log(string.format("RESULT F21 %s custom_name_listed=%s%s", why, tostring(boot ~= nil), boot and (" entry: " .. describe(boot)) or ""))
+end
+
+local function load(target, why)
+  log(string.format("F21 %s: LoadGame('%s') in 2 s", why, target))
+  after(2, function()
+    log("F21 call LoadGame " .. target)
+    local ok, res = pcall(LoadGame, target)
+    log(string.format("RESULT F21 %s LoadGame_returned pcall=%s value=%s", why, tostring(ok), tostring(res)))
+    after(60, function()
+      log(string.format("RESULT F21 %s status=FAIL this Lua still runs 60 s after LoadGame (startmenu=%s)", why, tostring(try(function() return C.IsStartmenu() end))))
+      AddUITriggeredEvent("MPT_F21", "Failed")
+    end)
+  end)
+end
+
+RegisterEvent("MPT_F21.Run", function()
+  withSaves(function(list, complete)
+    logList("ingame", list, complete)
+    local best
+    for _, e in ipairs(entries(list)) do
+      if type(e.filename) == "string" and string.find(e.filename, "autosave", 1, true) and (not best or (tonumber(e.rawtime) or 0) > (tonumber(best.rawtime) or 0)) then
+        best = e
+      end
+    end
+    if not best then
+      log("RESULT F21 ingame status=FAIL no autosave in the save list")
+      AddUITriggeredEvent("MPT_F21", "Failed")
+      return
+    end
+    load(best.filename, "ingame")
+  end)
+end)
+
+RegisterEvent("MPT_F21.AfterLoad", function()
+  withSaves(function(list)
+    if not find(list, BOOT) then return end
+    log("RESULT F21 boot status=PASS a game is loaded and '" .. BOOT .. "' is in the list (loaded from the main menu)")
+    local ok, res = pcall(function() return C.DeleteSavegame(BOOT) end)
+    log(string.format("RESULT F21 boot_cleanup DeleteSavegame pcall=%s value=%s", tostring(ok), tostring(res)))
+    withSaves(function(l2)
+      log("RESULT F21 boot_cleanup still_listed=" .. tostring(find(l2, BOOT) ~= nil))
+    end)
+  end)
+end)
+
+local startmenu = try(function() return C.IsStartmenu() end)
+log(string.format("F21 boot lua loaded via=%s startmenu=%s startmenu_param=%s save_folder=%s LoadGame=%s GetSaveList=%s io=%s",
+  via, tostring(startmenu), tostring(try(function() return cstr(C.GetStartmenuParam()) end)),
+  tostring(try(function() return cstr(C.GetSaveFolderPath()) end)), type(LoadGame), type(GetSaveList), type(io)))
+
+if startmenu == true then
+  withSaves(function(list, complete)
+    logList("boot", list, complete)
+    local boot = find(list, BOOT)
+    local missing = {}
+    if boot and type(boot.invalidpatches) == "table" then
+      for _, p in pairs(boot.invalidpatches) do
+        missing[#missing + 1] = type(p) == "table" and (tostring(p.id or p.extension or p.name) .. " " .. tostring(p.version or "")) or tostring(p)
+      end
+    end
+    if boot and #missing > 0 then
+      log("RESULT F21 boot status=FAIL the save needs extensions that are off or missing: " .. table.concat(missing, ", ")
+        .. " (turn them on in Extensions, then start again)")
+      pcall(function() return C.DeleteSavegame(BOOT) end)
+    elseif boot then
+      load(BOOT, "boot")
+    else
+      log("RESULT F21 boot status=SKIP no '" .. BOOT .. "' in the save list")
+    end
+  end)
+end

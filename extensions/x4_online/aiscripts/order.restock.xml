@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[14][@default='this.ship.isplayerowned']/@default">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[1]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+</diff>

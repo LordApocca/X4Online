@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_OrderSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+    <cue name="Schema" instantiate="false">
+      <actions>
+        <set_value name="$params" exact="table[]" />
+        <set_value name="$params.{'$Flee'}" exact="['method', 'return', 'donotdrop', 'deploydistraction', 'holdfire', 'attacker', 'maxboostdistance', 'maxboostduration', 'subordinateorders', 'cannotdock', 'log', 'debugchance']" />
+        <set_value name="$params.{'$MoveFlightbehaviour'}" exact="['destination', 'flightbehaviour', 'lookat', 'delay', 'debugchance']" />
+        <set_value name="$params.{'$MoveGeneric'}" exact="['destination', 'position', 'rotation', 'lookat', 'noboost', 'disablecollisionavoidance', 'abortpath', 'forcesteering', 'endintargetzone', 'endintargetsector', 'activepatrol', 'recallsubordinates', 'strictblacklist', 'precise', 'playerprecise', 'waitforatgate', 'uselocalhighways', 'pursuetargets', 'escort', 'pursuedistance', 'changecommandaction', 'targetclasses', 'radius', 'radiusanchorpos', 'radiusanchorspace', 'stopondetect', 'allowwreck', 'traveltoend', 'relativemovement', 'stayatrelativemovement', 'enforceradius', 'useknownpath', 'debugchance']" />
+        <set_value name="$params.{'$MoveRaceCheckpoints'}" exact="['checkpoints', 'checkpointleniency']" />
+        <set_value name="$params.{'$Undock'}" exact="['uselaunchtubes', 'releasesignal', 'skipwait', 'debugchance']" />
+        <set_value name="$params.{'$AssignCommander'}" exact="['commander', 'assignment', 'subordinategroup', 'setgroupassignment', 'cancelorders', 'response', 'getnewdefaultorder', 'informfleetmanager', 'debugchance']" />
+        <set_value name="$params.{'$Assist'}" exact="['baseorder', 'orderobject', 'debugchance']" />
+        <set_value name="$params.{'$DeployToStation'}" exact="['station', 'waitduration', 'abandonbuildtime', 'debugchance']" />
+        <set_value name="$params.{'$Equip'}" exact="['build', 'subordinateorders', 'cannotdock', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$FindBuildTasks'}" exact="['range', 'maxjumps', 'playeronly', 'ownfactiononly', 'debugchance']" />
+        <set_value name="$params.{'$Recycle'}" exact="['build', 'usecover', 'cannotdock', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$CollectDeployables'}" exact="['targetlist', 'debugchance']" />
+        <set_value name="$params.{'$CollectLockbox'}" exact="['target', 'debugchance']" />
+        <set_value name="$params.{'$CollectDropsInRadius'}" exact="['destination', 'radius', 'debugchance']" />
+        <set_value name="$params.{'$Collect'}" exact="['targetlist', 'noattackresponse', 'debugchance']" />
+        <set_value name="$params.{'$DeployStaticDefenseStrategy'}" exact="['staticdefensestrategy', 'isminesonly', 'debugchance']" />
+        <set_value name="$params.{'$DeployObjectAtPosition'}" exact="['destination', 'objectstodeploy', 'amountstodeploy', 'debugchance']" />
+        <set_value name="$params.{'$DeployObjectsAtGates'}" exact="['targetsector', 'deployablecategory', 'debugchance']" />
+        <set_value name="$params.{'$Player_DockToTrade'}" exact="['destination', 'waittime', 'dockfollowers', 'subordinateorders', 'dockorder', 'debugchance']" />
+        <set_value name="$params.{'$VisitStations'}" exact="['internalorder', 'debugchance']" />
+        <set_value name="$params.{'$DockAndWait'}" exact="['destination', 'building', 'trading', 'allowplayeronly', 'showroom', 'ventureplatform', 'preferreddock', 'preferreddockonly', 'timeout', 'waittime', 'dockfollowers', 'releasesignal', 'subordinateorders', 'dockorder', 'callerid', 'undockhandler', 'isdockfollower', 'noattackresponse', 'internalorder', 'noboost', 'uselocalhighways', 'untilplayerleaves', 'debugchance']" />
+        <set_value name="$params.{'$DockAt'}" exact="['destination', 'building', 'trading', 'allowplayeronly', 'showroom', 'ventureplatform', 'preferreddock', 'preferreddockonly', 'useentrypos', 'dockfollowers', 'abouttofinish', 'timeout', 'waittime', 'store', 'dockandwaitid', 'callerid', 'isdockfollower', 'noattackresponse', 'internalorder', 'noboost', 'uselocalhighways', 'untilplayerleaves', 'recallsubordinates', 'spacesuittransfer', 'debugchance']" />
+        <set_value name="$params.{'$AttackInRange'}" exact="['destination', 'radius', 'pursuetargets', 'enforceradius', 'debugchance']" />
+        <set_value name="$params.{'$Attack_Player'}" exact="['primarytarget', 'secondarytargets', 'escort', 'pursuedistance', 'pursuetargets', 'allowothertargets', 'checkrelation', 'disable', 'disablehullpercentagethreshold', 'disabletargets', 'minrange', 'maxrange', 'maintaindistance', 'squad_attack', 'boardingbehavior', 'behaviortargetclasses', 'uncover', 'targetclasses', 'radius', 'radiusanchorpos', 'radiusanchorspace', 'allowboost', 'forceprimarytarget', 'enforceradius', 'readmadscore', 'incrementmadscore', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$Attack'}" exact="['primarytarget', 'secondarytargets', 'escort', 'pursuedistance', 'pursuetargets', 'allowothertargets', 'checkrelation', 'disable', 'disablehullpercentagethreshold', 'disabletargets', 'minrange', 'maxrange', 'maintaindistance', 'squad_attack', 'boardingbehavior', 'behaviortargetclasses', 'uncover', 'targetclasses', 'radius', 'radiusanchorpos', 'radiusanchorspace', 'allowboost', 'forceprimarytarget', 'enforceradius', 'readmadscore', 'incrementmadscore', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$Board'}" exact="['target', 'boardingoperation', 'pursuedistance', 'pursuetargets', 'squad_attack', 'debugchance']" />
+        <set_value name="$params.{'$Escort'}" exact="['target', 'formation', 'formationparam', 'rollmembers', 'rollformation', 'maxshipsperline', 'pursuedistance', 'timeout', 'overrideformationskill', 'cannotdock', 'releasesignal', 'subordinateorders', 'endontargetdeath', 'thresholdbreak', 'debugchance']" />
+        <set_value name="$params.{'$Lasertower'}" exact="['debugchance']" />
+        <set_value name="$params.{'$Patrol'}" exact="['space', 'range', 'pursuetargets', 'pursuedistance', 'includeroute', 'allowothertargets', 'targetpurposes', 'stayinspace', 'usebasket', 'timeout', 'engageonlyonline', 'targetclasses', 'stayhidden', 'organizesubordinates', 'defences_maxgatedistance', 'defences_includedassignments', 'checkrelation', 'debugchance']" />
+        <set_value name="$params.{'$ProtectPosition'}" exact="['destination', 'radius', 'pursuetargets', 'attackonsight', 'reinforcefleet', 'respondtodistresscalls', 'resupplyatfleet', 'flagship', 'timeout', 'targetclasses', 'enforceradius', 'objectstoignore', 'debugchance']" />
+        <set_value name="$params.{'$ProtectShip'}" exact="['target', 'radius', 'timeout', 'pursuedistance', 'untilclaimed', 'debugchance']" />
+        <set_value name="$params.{'$ProtectStation'}" exact="['station', 'radius', 'timeout', 'debugchance']" />
+        <set_value name="$params.{'$TacticalOrder'}" exact="['selectedtarget', 'aggressiveness', 'weakfirst', 'xdistance', 'zdistance', 'timeout', 'releasemove', 'debugchance']" />
+        <set_value name="$params.{'$MiningCollect'}" exact="['destination', 'ware', 'secwares', 'resourcearea', 'internalorder', 'debugchance', 'time_started', 'debug_eco']" />
+        <set_value name="$params.{'$MiningPlayer'}" exact="['destination', 'radius', 'ware', 'secwares', 'debugchance']" />
+        <set_value name="$params.{'$Prospect'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$MiningRoutine_Advanced'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$MiningRoutine_Basic'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$MiningRoutine_Expert'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$MiningRoutine'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'deepspace', 'resourcescout', 'duration', 'endtime', 'effectiveskill', 'preferownspace', 'warebasket_override', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$MoveDie'}" exact="['mintime', 'atstation', 'byhighway', 'byhostile', 'byidle', 'debugchance']" />
+        <set_value name="$params.{'$Follow'}" exact="['target', 'commandaction', 'debugchance']" />
+        <set_value name="$params.{'$MoveToPlanet'}" exact="['direction', 'distance', 'debugchance']" />
+        <set_value name="$params.{'$Explore'}" exact="['targetspace', 'destination', 'radius', 'timeout', 'deploysatellites', 'debugchance']" />
+        <set_value name="$params.{'$Police'}" exact="['targetspace', 'timeout', 'hq', 'targetclasses', 'targetpurposes', 'cannotdock', 'deploysatellites', 'debugchance']" />
+        <set_value name="$params.{'$ExploreUpdate'}" exact="['targetspace', 'destination', 'radius', 'timeout', 'targetclasses', 'deploysatellites', 'debugchance']" />
+        <set_value name="$params.{'$Recon'}" exact="['targetspace', 'radius', 'timeout', 'hq', 'targetclasses', 'targetpurposes', 'police', 'exploreupdate', 'resourcescout', 'blindtourist', 'deploysatellites', 'cannotdock', 'debugchance']" />
+        <set_value name="$params.{'$Taxi'}" exact="['destination', 'debugchance']" />
+        <set_value name="$params.{'$MoveToObject'}" exact="['destination', 'timeout', 'noattackresponse', 'fidget', 'joinfleet', 'stopondetect', 'debugchance']" />
+        <set_value name="$params.{'$MoveWait'}" exact="['destination', 'timeout', 'withdraw', 'precise', 'playerprecise', 'waitforatgate', 'recallsubordinates', 'noattackresponse', 'lookat', 'fidget', 'noboost', 'gate', 'safehalt', 'debugchance']" />
+        <set_value name="$params.{'$PlayerAttack'}" exact="['target', 'secondarytargets', 'escort', 'squad_attack', 'allowothertargets', 'checkrelation', 'readmadscore', 'incrementmadscore', 'debugchance']" />
+        <set_value name="$params.{'$Plunder'}" exact="['space', 'base', 'returntobase', 'findbaseowner', 'basebasket', 'forcetransfer', 'deepspace', 'checkrelation', 'plundermode', 'range_internal', 'target', 'module', 'movetomodule', 'debugchance']" />
+        <set_value name="$params.{'$RecallSubordinates'}" exact="['timeout', 'activepatrol', 'destination', 'safetodockat', 'debugchance']" />
+        <set_value name="$params.{'$RecycleDefault'}" exact="['preferredstation', 'stationstoavoid', 'debugchance']" />
+        <set_value name="$params.{'$Repair'}" exact="['destination', 'hullpercent', 'damagedcomponents', 'repairall', 'acceptedcost', 'urgent', 'blacklist_stations', 'subordinaterepairorders', 'subordinateorders', 'cannotdock', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$RescueInRange'}" exact="['destination', 'radius', 'debugchance']" />
+        <set_value name="$params.{'$RescueShip'}" exact="['target', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$GetSupplies'}" exact="['maxsearchrange', 'anchorsector', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$RestockSubordinates'}" exact="['init', 'jumps', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$Resupply'}" exact="['repair', 'hullpercent', 'damagedcomponents', 'repairall', 'repaircost', 'prioritize_ammo', 'resupply_ammo', 'resupply_units', 'restock_subordinates', 'param_station', 'urgent', 'blacklist_stations', 'internalorder', 'onlyuseresupplierships', 'debugchance']" />
+        <set_value name="$params.{'$SalvageCollect'}" exact="['target', 'resourcearea', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$SalvageCrush'}" exact="['target', 'resourcearea', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$SalvageDeliver_NoTrade'}" exact="['destination', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$SalvageDeliver'}" exact="['tradedeal', 'destination', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$SalvageInRadius'}" exact="['destination', 'warebasket', 'radius', 'debugchance']" />
+        <set_value name="$params.{'$SalvageRoutine'}" exact="['anchorspace', 'range', 'duration', 'warebasket', 'debugchance']" />
+        <set_value name="$params.{'$SupplyFleet'}" exact="['target', 'destination', 'formation', 'formationparam', 'rollmembers', 'rollformation', 'maxshipsperline', 'timeout', 'overrideformationskill', 'cannotdock', 'releasesignal', 'debugchance']" />
+        <set_value name="$params.{'$CrewExchangePassive'}" exact="['tradedeal', 'overridepassive', 'debugchance']" />
+        <set_value name="$params.{'$CrewExchange'}" exact="['tradedeal', 'overridepassive', 'debugchance']" />
+        <set_value name="$params.{'$DepositInventory'}" exact="['destination', 'cannotdock', 'debugchance']" />
+        <set_value name="$params.{'$Middleman'}" exact="['warebasket', 'anchorspace', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'tradeware', 'relprice_purchase', 'supplier', 'duration', 'endtime', 'aggressiveness', 'holdbuyprice', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$TradePerform'}" exact="['tradedeal', 'cannotdock', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$TradeRoutine_Advanced'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'tradeforbuildstorage', 'usecover', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$TradeRoutine_Basic'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'tradeforbuildstorage', 'usecover', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$TradeRoutine'}" exact="['warebasket', 'range', 'minbuy', 'maxbuy', 'minsell', 'maxsell', 'duration', 'endtime', 'tradeforbuildstorage', 'usecover', 'preferredcoverfactions', 'buyfromfactions', 'selltofactions', 'warebasket_override', 'debugchance', 'debugchance2']" />
+        <set_value name="$params.{'$SingleBuy'}" exact="['ware', 'centerpos', 'radius', 'locations', 'maxamount', 'minamount', 'pricethreshold', 'unbundle', 'internalorder', 'gotrade', 'debugchance']" />
+        <set_value name="$params.{'$SingleSell'}" exact="['ware', 'centerpos', 'radius', 'locations', 'maxamount', 'minamount', 'pricethreshold', 'internalorder', 'gotrade', 'salvage', 'debugchance']" />
+        <set_value name="$params.{'$SingleTrade'}" exact="['ware', 'locations', 'maxamount', 'minamount', 'pricethreshold', 'sell', 'unbundle', 'internalorder', 'gotrade', 'debugchance']" />
+        <set_value name="$params.{'$TradeExchangeNonShip'}" exact="['tradedeal', 'internalorder', 'debugchance']" />
+        <set_value name="$params.{'$TradeExchangePassive'}" exact="['tradedeal', 'debugchance']" />
+        <set_value name="$params.{'$TradeExchange'}" exact="['tradedeal', 'debugchance']" />
+        <set_value name="$params.{'$TransferWorkersRoutine'}" exact="['targetsector', 'debugchance']" />
+        <set_value name="$params.{'$TransferWorkers'}" exact="['origin', 'destination', 'numpeople', 'species', 'cannotdock', 'debugchance']" />
+        <set_value name="$params.{'$WaitForSignal'}" exact="['timeout', 'allowdocked', 'allowparked', 'releasesignal', 'signaller', 'alignwithecliptic', 'noattackresponse', 'setcritical', 'debugchance']" />
+        <set_value name="$params.{'$WaitForVenture'}" exact="['ventureplatform', 'debugchance']" />
+        <set_value name="$params.{'$Wait'}" exact="['timeout', 'allowdocked', 'holdfire', 'noattackresponse', 'attacker', 'skipalignment', 'fidget', 'debugchance']" />
+      </actions>
+    </cue>
+  </cues>
+</mdscript>

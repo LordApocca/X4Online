@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Avatars" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="Globals.$on" exact="true" />
+        <set_value name="Globals.$av" exact="table[]" />
+        <set_value name="Globals.$diag" exact="table[]" />
+        <set_value name="Globals.$snapDist" exact="6m" />
+        <set_value name="Globals.$fakeWalk" exact="null" />
+        <set_value name="Globals.$stats" exact="table[ $out = 0, $in = 0, $made = 0, $look = 0, $plain = 0, $placed = 0, $walks = 0, $removed = 0, $refused = 0 ]" />
+      </actions>
+    </cue>
+
+    <cue name="On_Look" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Avatars'" control="'Look'" />
+      </conditions>
+      <actions>
+        <do_if value="@Globals.$look != event.param3">
+          <debug_text text="'[X4Online] avatars: look %s'.[event.param3]" filter="general" />
+        </do_if>
+        <set_value name="Globals.$look" exact="event.param3" />
+      </actions>
+    </cue>
+
+    <cue name="Send_Tick" instantiate="true" checkinterval="250ms">
+      <conditions>
+        <check_value value="@Globals.$on and @md.X4Online.Globals.$role and md.X4Online.Globals.$role != 'none' and not @player.occupiedship.isclass.spacesuit and (@player.container.isclass.station or @player.container.isclass.ship) and @player.room.exists" />
+      </conditions>
+      <actions>
+        <set_value name="$st" exact="player.container" />
+        <set_value name="$room" exact="player.room" />
+        <run_actions ref="md.X4Online_Docking.Key_Shown" result="$k">
+          <param name="c" value="$st" />
+        </run_actions>
+        <set_value name="$p" exact="@player.entity.relativeposition.{$room}" />
+        <set_value name="$r" exact="@player.entity.relativerotation.{$room}" />
+        <do_if value="$p and $k">
+          <set_value name="$h" exact="if @player.entity.race.height gt 0 then player.entity.race.height else 1.75" />
+          <set_value name="$h" exact="if $h gt 10 then $h / 100.0 else (if $h lt 1 then 1.75 else $h)" />
+          <set_value name="$eye" exact="if player.occupiedship then 1.15 else $h - 0.1" />
+          <set_value name="$pl" exact="[$p.x / 1m, $p.y / 1m - $eye, $p.z / 1m]" />
+          <set_value name="$yaw" exact="if $r then $r.yaw / 1deg else 0" />
+          <set_value name="$fw" exact="Globals.$fakeWalk" />
+          <do_if value="$fw">
+            <do_if value="not $fw.$p0?">
+              <set_value name="$fw.$p0" exact="$pl" />
+              <set_value name="$fw.$yaw" exact="$yaw" />
+              <set_value name="$fw.$i" exact="0" />
+            </do_if>
+            <set_value name="$fw.$i" operation="add" />
+            <set_value name="$ph" exact="$fw.$i % 16" />
+            <set_value name="$off" exact="(if $ph lt 8 then $ph else 16 - $ph) * 0.4" />
+            <set_value name="$pl" exact="[$fw.$p0.{1} + $off * sin($fw.$yaw * 1deg), $fw.$p0.{2}, $fw.$p0.{3} + $off * cos($fw.$yaw * 1deg)]" />
+            <set_value name="$yaw" exact="if $ph lt 8 then $fw.$yaw else $fw.$yaw + 180" />
+          </do_if>
+          <set_value name="$seed" exact="@player.entity.seed" />
+          <set_value name="$s2" exact="if $seed then $seed % 67108864 else 0" />
+          <set_value name="$s1" exact="if $seed then ($seed - $s2) / 67108864 else 0" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'av', $data = table[ $k = $k, $c = $st.idcode, $m = $st.macro.id, $room = $room.macro.id, $p = $pl, $yaw = $yaw, $n = player.name, $seat = if player.occupiedship then 1 else 0, $cm = if @Globals.$look then Globals.$look else '', $s1 = $s1, $s2 = $s2, $sd = '%s'.[$seed] ] ]" />
+          <set_value name="Globals.$stats.$out" operation="add" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Rot_Tick" instantiate="true" checkinterval="50ms">
+      <conditions>
+        <check_value value="@Globals.$on and @md.X4Online.Globals.$role and md.X4Online.Globals.$role != 'none' and not player.occupiedship and (@player.container.isclass.station or @player.container.isclass.ship) and @player.room.exists" />
+      </conditions>
+      <actions>
+        <set_value name="$room" exact="player.room" />
+        <set_value name="$p" exact="@player.entity.relativeposition.{$room}" />
+        <set_value name="$r" exact="@player.entity.relativerotation.{$room}" />
+        <do_if value="$p and $r">
+          <set_value name="$still" exact="@Globals.$rotRoom == $room and @Globals.$rotP and $p.distanceto.{Globals.$rotP} lt 0.03m" />
+          <set_value name="$near" exact="@Globals.$rotRoom == $room and @Globals.$rotP and $p.distanceto.{Globals.$rotP} lt 0.3m" />
+          <set_value name="Globals.$rotP" exact="$p" />
+          <set_value name="Globals.$rotRoom" exact="$room" />
+          <set_value name="$yaw" exact="($r.yaw / 1deg)f" />
+          <set_value name="$turn" exact="if Globals.$rotYaw? then (($yaw - Globals.$rotYaw)i + 540) % 360 - 180 else 360" />
+          <do_if value="($turn gt 1 or $turn lt -1) and $near and @Globals.$stats.$turnLog2 lt 300">
+            <set_value name="Globals.$stats.$turnLog2" exact="@Globals.$stats.$turnLog2 + 1" />
+            <debug_text text="'[X4Online] avatars: turning on the spot: yaw %s, place %s %s %s (m in the room), still %s'.[$yaw, $p.x / 1m, $p.y / 1m, $p.z / 1m, $still]" filter="general" />
+          </do_if>
+          <do_if value="$still and ($turn gt 1 or $turn lt -1)">
+            <set_value name="Globals.$rotYaw" exact="$yaw" />
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'av', $data = table[ $rot = $yaw ] ]" />
+            <set_value name="Globals.$stats.$rotOut" exact="@Globals.$stats.$rotOut + 1" />
+          </do_if>
+          <do_elseif value="not $still">
+            <set_value name="Globals.$rotYaw" exact="$yaw" />
+          </do_elseif>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Av_Rot" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="@Globals.$on and event.param.$channel == 'av' and typeof @event.param.$data == datatype.table and event.param.$data.$rot?" />
+      </conditions>
+      <actions>
+        <set_value name="$a" exact="@Globals.$av.{'$' + event.param.$from}" />
+        <set_value name="$here" exact="@$a.$actor.relativeposition.{$a.$room}" />
+        <do_if value="@$a.$actor.exists and @$a.$room.exists and @player.room == $a.$room and $here and not @$a.$wasMoving and @$a.$idle">
+          <add_actor_to_room actor="$a.$actor" object="$a.$room" triggeranimation="false">
+            <position value="$here" />
+            <rotation yaw="(event.param.$data.$rot)deg" pitch="0deg" roll="0deg" />
+          </add_actor_to_room>
+          <set_value name="$a.$at" exact="player.age" />
+          <set_value name="Globals.$stats.$rotIn" exact="@Globals.$stats.$rotIn + 1" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Av" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="@Globals.$on and event.param.$channel == 'av' and typeof @event.param.$data == datatype.table and not event.param.$data.$rot?" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$stats.$in" operation="add" />
+        <set_value name="$d" exact="event.param.$data" />
+        <set_value name="$from" exact="event.param.$from" />
+        <set_value name="$a" exact="@Globals.$av.{'$' + $from}" />
+        <run_actions ref="md.X4Online_Docking.Find_Shown" result="$st">
+          <param name="k" value="@$d.$k" />
+          <param name="c" value="@$d.$c" />
+          <param name="m" value="@$d.$m" />
+        </run_actions>
+        <set_value name="$here" exact="@$st.exists and not @player.occupiedship.isclass.spacesuit and player.container == $st and @player.room.exists" />
+        <set_value name="$room" exact="if $here and player.room.macro.id == @$d.$room then player.room else null" />
+        <do_if value="not Globals.$diag?">
+          <set_value name="Globals.$diag" exact="table[]" />
+        </do_if>
+        <do_if value="player.age ge @Globals.$diag.{'$' + $from} + global.$X4O_Rate.$diagEvery">
+          <set_value name="Globals.$diag.{'$' + $from}" exact="player.age" />
+          <debug_text text="'[X4Online] avatars: %s (slot %s) on %s, seated %s, room %s; here: on %s, same container %s, room %s; stand-in %s, in %s, %s m away; stats %s'.[@$d.$n, $from, @$st.knownname, @$d.$seat, @$d.$room, @player.container.knownname, $here, @player.room.macro.id, @$a.$actor.exists, @$a.$actor.room.macro.id, if @$a.$actor.exists then $a.$actor.distanceto.{player.entity} else -1, Globals.$stats]" filter="general" />
+        </do_if>
+        <do_if value="not $room or typeof @$d.$p != datatype.list">
+          <do_if value="$here">
+            <set_value name="Globals.$stats.$refused" operation="add" />
+            <do_if value="Globals.$stats.$refused le 3">
+              <debug_text text="'[X4Online] avatars: %s not shown: room here %s, sent %s; position %s'.[@$d.$n, @player.room.macro.id, @$d.$room, @$d.$p]" filter="general" />
+            </do_if>
+          </do_if>
+          <do_if value="$a">
+            <run_actions ref="Remove">
+              <param name="slot" value="$from" />
+            </run_actions>
+          </do_if>
+        </do_if>
+        <do_else>
+          <do_if value="not @$a.$actor or (@$a.$placed and not $a.$actor.exists)">
+            <set_value name="$actor" exact="null" />
+            <set_value name="$cm" exact="if @$d.$cm and @$d.$cm != '' then @macro.{$d.$cm} else null" />
+            <set_value name="$cm" exact="if @$cm.isclass.npc then $cm else null" />
+            <do_if value="$cm">
+              <set_value name="$seed" exact="(if @$d.$s1 then $d.$s1 else 0)L * 67108864L + (if @$d.$s2 then $d.$s2 else 0)L" />
+              <create_cue_actor cue="Globals" name="$actor" macro="$cm" seed="$seed" />
+            </do_if>
+            <do_if value="$actor">
+              <set_value name="Globals.$stats.$look" operation="add" />
+            </do_if>
+            <do_else>
+              <create_cue_actor cue="Globals" name="$actor">
+                <select faction="faction.argon" tags="tag.crew" />
+              </create_cue_actor>
+              <set_value name="Globals.$stats.$plain" operation="add" />
+            </do_else>
+            <do_if value="$actor">
+              <set_value name="$a" exact="table[ $actor = $actor, $st = $st, $room = null, $sd = @$d.$sd, $cm = @$d.$cm ]" />
+              <set_value name="Globals.$av.{'$' + $from}" exact="$a" />
+              <set_value name="Globals.$stats.$made" operation="add" />
+              <do_if value="@$d.$n">
+                <set_object_name object="$actor" name="$d.$n" />
+              </do_if>
+            </do_if>
+          </do_if>
+          <do_if value="@$a.$actor">
+            <set_value name="$a.$at" exact="player.age" />
+            <set_value name="$a.$st" exact="$st" />
+            <do_if value="typeof @$d.$n == datatype.string and $d.$n != '' and @$a.$n != $d.$n and $a.$actor.exists">
+              <set_object_name object="$a.$actor" name="$d.$n" />
+              <set_value name="$a.$n" exact="$d.$n" />
+              <set_value name="Globals.$stats.$named" exact="@Globals.$stats.$named + 1" />
+            </do_if>
+            <set_value name="$x" exact="($d.$p.{1})m" />
+            <set_value name="$y" exact="($d.$p.{2})m" />
+            <set_value name="$z" exact="($d.$p.{3})m" />
+            <set_value name="$gap" exact="if $a.$room == $room then $a.$actor.distanceto.[$room, position.[$x, $y, $z]] else -1m" />
+            <do_if value="$gap lt 0m or $gap gt Globals.$snapDist">
+              <add_actor_to_room actor="$a.$actor" object="$room" triggeranimation="false">
+                <position x="$x" y="$y" z="$z" />
+                <rotation yaw="(@$d.$yaw)deg" pitch="0deg" roll="0deg" />
+              </add_actor_to_room>
+              <set_value name="$a.$room" exact="$room" />
+              <set_value name="$a.$placed" exact="true" />
+              <set_value name="$a.$idle" exact="false" />
+              <set_value name="Globals.$stats.$placed" operation="add" />
+            </do_if>
+            <do_else>
+              <set_value name="$nvx" exact="if @$a.$last then ($x - $a.$last.x) / 0.25 else 0m" />
+              <set_value name="$nvz" exact="if @$a.$last then ($z - $a.$last.z) / 0.25 else 0m" />
+              <set_value name="$vx" exact="if @$a.$vx then ($a.$vx + $nvx) / 2.0 else $nvx" />
+              <set_value name="$vz" exact="if @$a.$vz then ($a.$vz + $nvz) / 2.0 else $nvz" />
+              <set_value name="$a.$vx" exact="$vx" />
+              <set_value name="$a.$vz" exact="$vz" />
+              <set_value name="$a.$last" exact="position.[$x, $y, $z]" />
+              <set_value name="$v" exact="vector.[$vx, 0m, $vz].length / 1m" />
+              <set_value name="$moving" exact="$v gt 0.4" />
+              <set_value name="$walk" exact="[@$a.$actor.walkspeed, 1.4].max" />
+              <set_value name="$run" exact="[@$a.$actor.runspeed, 3.5].max" />
+              <set_value name="$class" exact="if not $moving then 0 else (if $v gt ($walk + $run) / 2 then 2 else 1)" />
+              <set_value name="$aim" exact="if $moving then position.[$x + $vx * 1.0, $y, $z + $vz * 1.0] else position.[$x, $y, $z]" />
+              <set_value name="$off" exact="if @$a.$aim then $a.$aim.distanceto.{$aim} else 99m" />
+              <set_value name="$left" exact="if @$a.$aim then $a.$actor.distanceto.[$room, $a.$aim] else 0m" />
+              <set_value name="$due" exact="if $moving then ($off gt 2m or $class != @$a.$class or $left lt 1.2m) else (@$a.$wasMoving and $off gt 0.15m)" />
+              <do_if value="$due and ($moving or $gap gt 0.15m)">
+                <set_value name="$speed" exact="if $class == 2 then $run else (if $class == 1 then $walk else [@$a.$actor.slowwalkspeed, 0.8].max)" />
+                <set_value name="$a.$class" exact="$class" />
+                <start_actor_walk actor="$a.$actor" target="$room" speed="$speed" triggeranimation="false">
+                  <position value="$aim" />
+                  <rotation yaw="(@$d.$yaw)deg" pitch="0deg" roll="0deg" />
+                </start_actor_walk>
+                <set_value name="$a.$aim" exact="$aim" />
+                <set_value name="$a.$walkAt" exact="player.age" />
+                <set_value name="$a.$idle" exact="false" />
+                <set_value name="Globals.$stats.$walks" operation="add" />
+              </do_if>
+              <set_value name="$a.$wasMoving" exact="$moving" />
+            </do_else>
+            <do_if value="not @$moving and @$d.$seat != 1 and not @$a.$idle and $a.$actor.exists and ($a.$actor.distanceto.[$room, position.[$x, $y, $z]] le 0.3m or player.age gt @$a.$walkAt + global.$X4O_Rate.$avatarWalkFor)">
+              <stop_actor_walk actor="$a.$actor" />
+              <set_value name="$here" exact="@$a.$actor.relativeposition.{$room}" />
+              <do_if value="$here">
+                <add_actor_to_room actor="$a.$actor" object="$room" triggeranimation="false">
+                  <position value="$here" />
+                  <rotation yaw="(@$d.$yaw)deg" pitch="0deg" roll="0deg" />
+                </add_actor_to_room>
+              </do_if>
+              <set_value name="Globals.$stats.$setDown" operation="add" />
+              <set_value name="$ok" exact="false" />
+              <start_actor_sequence actor="$a.$actor" type="'idle'" behavior="'stand'" transition="true" immediate="true" result="$ok" />
+              <set_value name="$a.$idle" exact="true" />
+              <do_if value="$ok">
+                <set_value name="Globals.$stats.$idle" operation="add" />
+              </do_if>
+              <do_else>
+                <set_value name="Globals.$stats.$idleFailed" operation="add" />
+              </do_else>
+            </do_if>
+          </do_if>
+        </do_else>
+      </actions>
+    </cue>
+
+    <library name="Remove" purpose="run_actions">
+      <params>
+        <param name="slot" />
+      </params>
+      <actions>
+        <set_value name="$a" exact="@Globals.$av.{'$' + $slot}" />
+        <do_if value="@$a.$actor.exists">
+          <remove_actor_from_room actor="$a.$actor" destroy="true" />
+        </do_if>
+        <remove_value name="Globals.$av.{'$' + $slot}" />
+        <set_value name="Globals.$stats.$removed" operation="add" />
+      </actions>
+    </library>
+
+    <cue name="Avatar_Idle" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="Globals.$av? and Globals.$av.keys.count gt 0" />
+      </conditions>
+      <actions>
+        <do_for_each name="$key" valuename="$a" in="Globals.$av.clone">
+          <do_if value="not @$a.$at or player.age gt $a.$at + global.$X4O_Rate.$avatarSilence or not (@md.X4Online.Globals.$role and md.X4Online.Globals.$role != 'none')">
+            <do_if value="@$a.$actor.exists">
+              <remove_actor_from_room actor="$a.$actor" destroy="true" />
+            </do_if>
+            <remove_value name="Globals.$av.{$key}" />
+            <set_value name="Globals.$stats.$removed" operation="add" />
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

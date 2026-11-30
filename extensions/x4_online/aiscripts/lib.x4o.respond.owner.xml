@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<aiscript name="lib.x4o.respond.owner" priority="9" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="aiscripts.xsd">
+  <params>
+    <param name="inspector" default="null" />
+    <param name="mode" default="null" comment="'policehalt' or 'piratehalt'" />
+    <param name="noattackresponse" default="false" />
+    <param name="debugchance" default="0" />
+  </params>
+  <attention min="unknown">
+    <actions>
+      <set_value name="$answer" exact="null" />
+      <do_if value="$inspector and $mode and @this.ship.isoperational">
+        <set_value name="$il" exact="@this.inventory.illegalto.{this.zone.policefaction} or @this.assignedcontrolled.cargo.illegalto.{this.zone.policefaction}" />
+        <signal_objects object="player.galaxy" param="'X4O_AskOwner'" param2="table[ $o = this.ship, $mode = $mode, $by = $inspector, $il = if $il then 1 else 0 ]" />
+        <wait exact="global.$X4O_Rate.$ownerAskWait">
+          <interrupt>
+            <conditions>
+              <event_object_signalled object="this.ship" param="'X4O_OwnerAnswer'" />
+            </conditions>
+            <actions>
+              <set_value name="$answer" exact="event.param2" />
+            </actions>
+          </interrupt>
+        </wait>
+      </do_if>
+      <set_value name="$ok" exact="typeof $answer == datatype.list and ['comply', 'attack', 'flee'].indexof.{@$answer.{1}} gt 0" />
+      <set_value name="$old" exact="null" />
+      <set_value name="$oldAsk" exact="false" />
+      <do_if value="$ok and @this.ship.isoperational">
+        <set_value name="$old" exact="@this.ship.signal.{$mode}.response.id" />
+        <set_value name="$oldAsk" exact="@this.ship.signal.{$mode}.shouldaskplayer == true" />
+        <set_object_signal_response object="this.ship" signal="$mode" response="$answer.{1}" ask="false" />
+      </do_if>
+      <run_script name="'lib.respond.inspected'">
+        <param name="inspector" value="$inspector" />
+        <param name="mode" value="$mode" />
+        <param name="noattackresponse" value="$noattackresponse" />
+        <param name="debugchance" value="$debugchance" />
+      </run_script>
+      <do_if value="$ok and $old and @this.ship.isoperational">
+        <set_object_signal_response object="this.ship" signal="$mode" response="$old" ask="$oldAsk" />
+      </do_if>
+    </actions>
+  </attention>
+</aiscript>

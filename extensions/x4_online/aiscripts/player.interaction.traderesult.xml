@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[2]/run_script[2]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[1]/show_notification[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[2]/do_if[1]/write_to_logbook[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[2]/do_else[1]/write_to_logbook[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_elseif[2]/do_if[1]/show_notification[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_elseif[2]/do_if[2]/write_to_logbook[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_elseif[2]/do_if[2]/write_to_logbook[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'log', $cat = 'upkeep', $title = '%1 %2'.[$logtext1, $detail2], $text = null ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_elseif[2]/do_if[1]/show_notification[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'ntf', $text = [{1015,30}, '', $detail1, '', $detail2] ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[2]/do_else[1]/write_to_logbook[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'log', $cat = 'upkeep', $title = '%1 %2'.[$logtext1, $detail2], $text = null ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[2]/do_if[1]/write_to_logbook[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'log', $cat = 'upkeep', $title = '%1 %2\n%3'.[$logtext1, $detail2, $detail3], $text = null ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[4]/do_if[1]/show_notification[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'ntf', $text = $text ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+</diff>

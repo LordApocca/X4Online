@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Slots" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$table?">
+          <set_value name="Globals.$table" exact="''" />
+        </do_if>
+        <do_if value="not Globals.$uid?">
+          <set_value name="Globals.$uid" exact="''" />
+        </do_if>
+        <do_if value="not Globals.$last?">
+          <set_value name="Globals.$last" exact="null" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Mirror_Relations" />
+      </actions>
+    </cue>
+
+    <library name="Mirror_Relations" purpose="run_actions">
+      <actions>
+        <get_factions_by_tag result="$others" tag="tag.economic" />
+        <do_for_each name="$o" in="[faction.xenon, faction.khaak, faction.scaleplate, faction.player]">
+          <do_if value="$others.indexof.{$o} == 0">
+            <append_to_list name="$others" exact="$o" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$f" in="global.$X4O_SlotFac">
+          <do_for_each name="$o" in="$others">
+            <do_if value="$o != $f and $o.relationto.{$f} != $f.relationto.{$o}">
+              <set_value name="$v" exact="$f.relationto.{$o}" />
+              <do_if value="$o.isrelationlocked">
+                <set_faction_relation_locked faction="$o" locked="false" />
+                <set_faction_relation faction="$o" otherfaction="$f" value="$v" />
+                <set_faction_relation_locked faction="$o" locked="true" />
+              </do_if>
+              <do_else>
+                <set_faction_relation faction="$o" otherfaction="$f" value="$v" />
+              </do_else>
+              <set_value name="$n" operation="add" />
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <debug_text text="'[X4Online] slots: %s relations to the slot factions mirrored (xenon to %s now %s)'.[$n, global.$X4O_SlotFac.{1}.id, faction.xenon.relationto.{global.$X4O_SlotFac.{1}}]" filter="general" />
+      </actions>
+    </library>
+
+    <cue name="From_Lua" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Slots'" />
+      </conditions>
+      <actions>
+        <set_value name="$what" exact="event.param2" />
+        <set_value name="$v" exact="event.param3" />
+        <set_value name="$uid" exact="if @$v.$uid then $v.$uid else ''" />
+        <do_if value="md.X4Online.Globals.$role != 'host' or md.X4Online.Globals.$slot != 1">
+          <raise_lua_event name="'X4Online.SlotsAnswer'" param="'refused|%s|%s|not the host'.[$what, $uid]" />
+        </do_if>
+        <do_elseif value="$uid == '' or (Globals.$uid != '' and Globals.$uid != $uid)">
+          <debug_text text="'[X4Online] slots: %s for universe %s refused: this game is universe %s'.[$what, $uid, Globals.$uid]" filter="general" />
+          <raise_lua_event name="'X4Online.SlotsAnswer'" param="'refused|%s|%s|another universe (%s)'.[$what, $uid, Globals.$uid]" />
+        </do_elseif>
+        <do_elseif value="$what == 'Table'">
+          <set_value name="Globals.$uid" exact="$uid" />
+          <set_value name="Globals.$table" exact="if @$v.$table then $v.$table else ''" />
+          <raise_lua_event name="'X4Online.SlotsAnswer'" param="'table|%s'.[$uid]" />
+        </do_elseif>
+        <do_elseif value="$what == 'Clear'">
+          <set_value name="Globals.$uid" exact="$uid" />
+          <run_actions ref="Clear_Slot" result="$r">
+            <param name="slot" value="@$v.$slot" />
+            <param name="save" value="true" />
+          </run_actions>
+          <do_if value="$r.$ok">
+            <raise_lua_event name="'X4Online.SlotsAnswer'" param="'cleared|%s|%s|%s|%s|%s'.[$r.$slot, $uid, $r.$ships, $r.$stations, $r.$objects]" />
+          </do_if>
+          <do_else>
+            <raise_lua_event name="'X4Online.SlotsAnswer'" param="'clearfailed|%s|%s|%s'.[$r.$slot, $uid, $r.$why]" />
+          </do_else>
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="Slot_Cleared" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <debug_text text="'[X4Online] slots: the records of slot %s go'.[event.param]" filter="general" />
+      </actions>
+    </cue>
+
+    <library name="Clear_Slot" purpose="run_actions">
+      <params>
+        <param name="slot" />
+        <param name="save" default="true" />
+      </params>
+      <actions>
+        <set_value name="$r" exact="table[ $slot = $slot, $ok = false, $why = '', $ships = 0, $stations = 0, $objects = 0, $money = 0, $faction = null ]" />
+        <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+          <param name="slot" value="$slot" />
+        </run_actions>
+        <do_if value="not $slot or $slot == 1 or not $f or $f == faction.player">
+          <set_value name="$r.$why" exact="'slot %s has no faction of its own in this game'.[$slot]" />
+        </do_if>
+        <do_else>
+          <set_value name="$r.$faction" exact="$f" />
+          <find_ship name="$list" owner="$f" space="player.galaxy" multiple="true" recursive="true" />
+          <do_for_each name="$o" in="$list">
+            <run_actions ref="md.X4Online_Kills.Removing">
+              <param name="o" value="$o" />
+            </run_actions>
+          </do_for_each>
+          <find_station name="$list" owner="$f" space="player.galaxy" multiple="true" />
+          <do_for_each name="$o" in="$list">
+            <do_if value="$o.exists">
+              <run_actions ref="md.X4Online_Kills.Removing">
+                <param name="o" value="$o" />
+              </run_actions>
+              <destroy_object object="$o" explosion="false" />
+              <set_value name="$r.$stations" operation="add" />
+            </do_if>
+          </do_for_each>
+          <find_ship name="$list" owner="$f" space="player.galaxy" multiple="true" recursive="true" />
+          <do_for_each name="$o" in="$list">
+            <do_if value="$o.exists and not @md.X4Online_State.Registry.$aboard.{$o}">
+              <run_actions ref="md.X4Online_Kills.Removing">
+                <param name="o" value="$o" />
+              </run_actions>
+              <destroy_object object="$o" explosion="false" />
+              <set_value name="$r.$ships" operation="add" />
+            </do_if>
+          </do_for_each>
+          <find_object name="$list" owner="$f" space="player.galaxy" recursive="true" multiple="true" />
+          <do_for_each name="$o" in="$list">
+            <do_if value="$o.exists and not $o.isclass.sector and not $o.isclass.zone and not $o.isclass.cluster and not $o.isclass.galaxy and not @md.X4Online_State.Registry.$aboard.{$o}">
+              <run_actions ref="md.X4Online_Kills.Removing">
+                <param name="o" value="$o" />
+              </run_actions>
+              <destroy_object object="$o" explosion="false" />
+              <set_value name="$r.$objects" operation="add" />
+            </do_if>
+          </do_for_each>
+          <set_value name="$r.$money" exact="$f.money" />
+          <do_if value="$f.money gt 0Cr">
+            <transfer_money from="$f" to="faction.argon" amount="$f.money" />
+          </do_if>
+          <get_factions_by_tag result="$others" tag="tag.economic" />
+          <do_for_each name="$o" in="[faction.xenon, faction.khaak, faction.scaleplate]">
+            <do_if value="$others.indexof.{$o} == 0 and $o != $f">
+              <append_to_list name="$others" exact="$o" />
+            </do_if>
+          </do_for_each>
+          <do_for_each name="$o" in="global.$X4O_EmpireFac">
+            <do_if value="$others.indexof.{$o} == 0 and $o != $f">
+              <append_to_list name="$others" exact="$o" />
+            </do_if>
+          </do_for_each>
+          <do_for_each name="$o" in="$others">
+            <do_if value="$o != $f">
+              <set_faction_relation faction="$f" otherfaction="$o" value="$f.defaultrelationto.{$o}" />
+              <do_if value="$o.isrelationlocked">
+                <set_faction_relation_locked faction="$o" locked="false" />
+                <set_faction_relation faction="$o" otherfaction="$f" value="$f.defaultrelationto.{$o}" />
+                <set_faction_relation_locked faction="$o" locked="true" />
+              </do_if>
+              <do_else>
+                <set_faction_relation faction="$o" otherfaction="$f" value="$f.defaultrelationto.{$o}" />
+              </do_else>
+            </do_if>
+          </do_for_each>
+          <run_actions ref="md.X4Online_State.Licence_Apply">
+            <param name="f" value="$f" />
+            <param name="types" value="['generaluseequipment', 'militaryequipment', 'generaluseship', 'militaryship', 'capitalequipment', 'capitalship', 'police', 'station_gen_basic']" />
+            <param name="want" value="['generaluseequipment', 'generaluseship', 'station_gen_basic']" />
+          </run_actions>
+          <set_value name="$key" exact="'$' + $slot" />
+          <do_if value="md.X4Online_Rules.Globals.$research.{$key}?">
+            <remove_value name="md.X4Online_Rules.Globals.$research.{$key}" />
+          </do_if>
+          <do_if value="md.X4Online_Join.Globals.$home.{$key}?">
+            <remove_value name="md.X4Online_Join.Globals.$home.{$key}" />
+          </do_if>
+          <do_if value="md.X4Online_Join.Globals.$ident? and md.X4Online_Join.Globals.$ident.{$key}?">
+            <remove_value name="md.X4Online_Join.Globals.$ident.{$key}" />
+          </do_if>
+          <do_if value="md.X4Online_Join.Globals.$prog? and md.X4Online_Join.Globals.$prog.{$key}?">
+            <remove_value name="md.X4Online_Join.Globals.$prog.{$key}" />
+          </do_if>
+          <set_value name="$fi" exact="global.$X4O_SlotFac.indexof.{$f}" />
+          <do_if value="$fi == 1">
+            <set_faction_identity faction="$f" name="'MP Proxy (remote player)'" description="'X4 Online test: ships of a remote player'" shortname="'MPP'" prefixname="'MPP'" />
+          </do_if>
+          <do_elseif value="$fi gt 1">
+            <set_faction_identity faction="$f" name="'MP Proxy %s (player %s)'.[$fi, $fi + 1]" description="'X4 Online: ships of player %s'.[$fi + 1]" shortname="'MP%s'.[$fi]" prefixname="'MP%s'.[$fi]" />
+          </do_elseif>
+          <set_value name="$r.$ok" exact="true" />
+          <signal_cue_instantly cue="md.X4Online_Slots.Slot_Cleared" param="$slot" />
+          <set_value name="Globals.$last" exact="$r" />
+          <debug_text text="'[X4Online] slots: cleared slot %s (%s): %s stations, %s ships, %s other objects, %s Cr'.[$slot, $f.id, $r.$stations, $r.$ships, $r.$objects, $r.$money / 1Cr]" filter="general" />
+          <do_if value="$save">
+            <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+            <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+            <raise_lua_event name="'X4Online.SessionSave'" param="'clear'" />
+          </do_if>
+        </do_else>
+        <return value="$r" />
+      </actions>
+    </library>
+
+  </cues>
+</mdscript>

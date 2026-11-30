@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[23][@default='this.ship.isplayerowned']/@default">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[23]/patch[1][@value='this.ship.isplayerowned']/@value">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[15]/set_value[1][@exact='this.assignedcontrolled.isplayerowned']/@exact">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0)</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[38]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

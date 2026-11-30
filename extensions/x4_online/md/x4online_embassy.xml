@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Embassy" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$done" exact="false" />
+      </actions>
+    </cue>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$done" exact="false" />
+      </actions>
+    </cue>
+
+    <cue name="Unlock_Tick" instantiate="true" checkinterval="10s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @md.X4Online.Globals.$slot gt 0 and not @Globals.$done" />
+        <check_value value="ware.research_diplomacy_network.research.unlocked and @player.headquarters.isoperational and player.headquarters.owner == faction.player" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$done" exact="true" />
+        <set_value name="$hq" exact="player.headquarters" />
+        <set_value name="$room" exact="@md.X4Online_Embassy.Globals.$room" />
+        <do_if value="not @$room.exists or not $room.hascontext.{$hq}">
+          <set_value name="$room" exact="@md.X4Ep1_Mentor_Subscriptions.Start.$EmbassyRoom" />
+        </do_if>
+        <do_if value="not @$room.exists or not $room.hascontext.{$hq}">
+          <set_value name="$room" exact="null" />
+          <find_object_component name="$rm" macro="macro.landmarks_player_hq_01_research_macro" object="$hq" checkoperational="false" />
+          <get_room_definition macro="$roomMacro" tags="tag.embassy" />
+          <do_if value="$roomMacro">
+            <do_if value="@$rm.exists">
+              <create_dynamic_interior roomname="$room" object="$hq" name="'{20007,1612}'" corridor="macro.room_arg_corridor_03_macro" room="$roomMacro" corridorname="$corridor" interiorname="$interior" persistent="true" module="$rm" />
+            </do_if>
+            <do_else>
+              <create_dynamic_interior roomname="$room" object="$hq" name="'{20007,1612}'" corridor="macro.room_arg_corridor_03_macro" room="$roomMacro" corridorname="$corridor" interiorname="$interior" persistent="true" />
+            </do_else>
+          </do_if>
+        </do_if>
+        <do_if value="@$room.exists">
+          <set_value name="Globals.$room" exact="$room" />
+          <do_if value="@md.X4Ep1_Mentor_Subscriptions.Start.exists">
+            <set_value name="md.X4Ep1_Mentor_Subscriptions.Start.$EmbassyRoom" exact="$room" />
+          </do_if>
+          <do_if value="@md.Diplomacy.Start.exists">
+            <set_value name="md.Diplomacy.Start.$EmbassyRoom" exact="$room" />
+          </do_if>
+        </do_if>
+        <do_if value="@md.NPC_Agent.AgentsActivated.state == cuestate.waiting">
+          <signal_cue_instantly cue="md.NPC_Agent.AgentsActivated" check="false" />
+        </do_if>
+        <do_if value="@$room.exists and @md.Diplomacy.EmbassyCues.state == cuestate.waiting">
+          <signal_cue_instantly cue="md.Diplomacy.EmbassyCues" />
+        </do_if>
+        <set_value name="Globals.$state" exact="table[ $room = @$room, $agents = @md.NPC_Agent.AgentsActivated.state, $emb = @md.Diplomacy.EmbassyCues.state, $mentorRoom = @md.X4Ep1_Mentor_Subscriptions.Start.$EmbassyRoom == $room, $at = player.age ]" />
+        <debug_text text="'[X4Online] embassy: this player has the diplomacy network research: embassy room %s on its HQ %s (mentor story names it %s), agents %s, embassy cues %s'.[@$room.knownname, $hq.knownname, @md.X4Ep1_Mentor_Subscriptions.Start.$EmbassyRoom == $room, @md.NPC_Agent.AgentsActivated.state, @md.Diplomacy.EmbassyCues.state]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Agents_Tick" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @md.X4Online.Globals.$slot gt 0 and @Globals.$done" />
+        <check_value value="@md.Diplomacy.EmbassyCues.state == cuestate.complete and @md.Diplomacy.AgentManagement.state == cuestate.waiting" />
+      </conditions>
+      <actions>
+        <set_value name="md.Diplomacy.Start.$SkipTutorials" />
+        <set_value name="md.Diplomacy.Start.$AgentIntroductionDone" />
+        <do_if value="@md.$PersistentCharacters.$DalBusta.exists and not md.Diplomacy.Start.$DalBusta?">
+          <set_value name="md.Diplomacy.Start.$DalBusta" exact="md.$PersistentCharacters.$DalBusta" />
+        </do_if>
+        <do_if value="not @md.$PersistentCharacters.$DalBusta.exists">
+          <cancel_cue cue="md.Diplomacy.Dal_AgentConversation_Check" />
+          <cancel_cue cue="md.Diplomacy.Dal_AgentConversation" />
+        </do_if>
+        <signal_cue_instantly cue="md.Diplomacy.AgentManagement" />
+        <do_if value="not @md.$PersistentCharacters.$DalBusta.exists">
+          <cancel_cue cue="md.Diplomacy.Dal_AgentConversation_Check" />
+          <cancel_cue cue="md.Diplomacy.Dal_AgentConversation" />
+        </do_if>
+        <do_if value="@md.Diplomacy.Diplomacy_EnableAllGenericActions.state == cuestate.waiting">
+          <signal_cue cue="md.Diplomacy.Diplomacy_EnableAllGenericActions" />
+        </do_if>
+        <set_value name="Globals.$state.$ops" exact="@md.Diplomacy.AgentManagement.state" />
+        <debug_text text="'[X4Online] embassy: the agents operations started for this player (agent management %s, generic actions %s)'.[@md.Diplomacy.AgentManagement.state, @md.Diplomacy.Diplomacy_EnableAllGenericActions.state]" filter="general" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

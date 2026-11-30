@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/init[1]/set_value[1][@exact='this.isplayerowned and not this.isclass.computer']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not this.isclass.computer</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

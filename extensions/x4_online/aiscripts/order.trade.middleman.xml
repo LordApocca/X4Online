@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[2][@value='this.assignedcontrolled.isonlineobject and not this.isplayerowned']/@value">this.assignedcontrolled.isonlineobject and not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[3][@value='this.ship.isplayerowned and not this.$time_lasttradeend?']/@value">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) and not this.$time_lasttradeend?</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[7]/run_script[1]/param[4][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[8]/do_if[1][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_else[3]/do_elseif[1]/do_if[1][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_all[3]/do_if[1]/find_buy_offer[1]/relativeprice[1][@tradepartner='if this.assignedcontrolled.isplayerowned then this.assignedcontrolled else null']/@tradepartner">if (this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0) then this.assignedcontrolled else null</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_all[3]/do_if[2]/find_buy_offer[1]/relativeprice[1][@tradepartner='if this.assignedcontrolled.isplayerowned then this.assignedcontrolled else null']/@tradepartner">if (this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0) then this.assignedcontrolled else null</replace>
+</diff>

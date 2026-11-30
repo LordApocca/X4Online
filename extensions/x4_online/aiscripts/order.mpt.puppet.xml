@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<aiscript name="order.mpt.puppet" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="aiscripts.xsd" version="4">
+  <order id="MPTPuppet" name="'MP Puppet'" description="'Follows a script-provided target position'" category="internal" infinite="true" />
+  <attention min="visible">
+    <actions>
+      <set_order_syncpoint_reached order="this.ship.order" />
+      <set_value name="$shot" exact="''" />
+      <label name="loop" />
+      <do_if value="@this.$mpt_fire.isoperational and this.$mpt_fireUntil? and player.age lt this.$mpt_fireUntil and this.$mpt_fire.sector == this.ship.sector and not md.X4Online_Authority.Globals.$parkedShip.{this.$mpt_fire}?">
+        <do_if value="@$shot == 'free'">
+          <stop_shooting object="this.ship" />
+          <stop_shooting object="this.ship" missiles="true" />
+          <stop_shooting object="this.ship" turrets="true" />
+          <stop_shooting object="this.ship" turrets="true" missiles="true" />
+        </do_if>
+        <shoot_at object="this.ship" target="this.$mpt_fire" fixedtarget="true" tolerance="45deg" />
+        <set_value name="$shot" exact="'at'" />
+      </do_if>
+      <do_elseif value="this.$mpt_freeUntil? and player.age lt this.$mpt_freeUntil">
+        <do_if value="@$shot != 'free'">
+          <stop_shooting object="this.ship" />
+          <stop_shooting object="this.ship" missiles="true" />
+          <stop_shooting object="this.ship" turrets="true" />
+          <stop_shooting object="this.ship" turrets="true" missiles="true" />
+          <shoot object="this.ship" missiles="@this.$mpt_freeMissile == true" turrets="@this.$mpt_freeTurret == true" />
+          <set_value name="$shot" exact="'free'" />
+        </do_if>
+      </do_elseif>
+      <do_elseif value="@$shot != ''">
+        <stop_shooting object="this.ship" />
+        <stop_shooting object="this.ship" missiles="true" />
+        <stop_shooting object="this.ship" turrets="true" />
+        <stop_shooting object="this.ship" turrets="true" missiles="true" />
+        <set_value name="$shot" exact="''" />
+      </do_elseif>
+      <do_if value="this.$mpt_move?">
+        <set_value name="$mv" exact="this.$mpt_move" />
+        <remove_value name="this.$mpt_move" />
+        <set_value name="this.$mpt_moving" exact="true" />
+        <do_if value="$mv.$t == 'gate' and @$mv.$gate.exists">
+          <run_script name="'move.gate'">
+            <param name="gate" value="$mv.$gate" />
+            <param name="noboost" value="true" />
+          </run_script>
+        </do_if>
+        <do_elseif value="$mv.$t == 'dock' and @$mv.$dest.exists">
+          <run_script name="'order.dock'">
+            <param name="destination" value="$mv.$dest" />
+          </run_script>
+        </do_elseif>
+        <set_value name="this.$mpt_moving" exact="false" />
+        <set_value name="this.$mpt_movedAt" exact="player.age" />
+      </do_if>
+      <do_if value="this.ship.dock and this.$mpt_pos? and not @this.$mpt_stayDocked">
+        <set_value name="this.$mpt_moving" exact="true" />
+        <run_script name="'move.undock'" />
+        <set_value name="this.$mpt_moving" exact="false" />
+      </do_if>
+      <do_if value="this.$mpt_pos? and @this.$mpt_sector.exists and not this.ship.dock">
+        <set_value name="$bank" exact="if this.$mpt_bank? then this.$mpt_bank else true" />
+        <set_value name="$boost" exact="@this.$mpt_boost or @this.$mpt_srcBoost" />
+        <set_value name="$travel" exact="@this.$mpt_travel == true" />
+        <do_if value="this.$mpt_rot? and @this.$mpt_still">
+          <set_value name="$turnYaw" exact="this.$mpt_rot.yaw" />
+          <set_value name="$turnPitch" exact="this.$mpt_rot.pitch" />
+          <set_value name="this.$mpt_stillAt" exact="player.age" />
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="false" forcerotation="true" rollintoturns="false" boost="false" abortpath="true" uselocalhighways="false" travel="false">
+            <position value="this.$mpt_pos" />
+            <rotation value="this.$mpt_rot" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+                <check_value value="not @this.$mpt_still or not this.$mpt_rot? or [this.$mpt_rot.yaw - $turnYaw, $turnYaw - this.$mpt_rot.yaw].max gt 3deg or [this.$mpt_rot.pitch - $turnPitch, $turnPitch - this.$mpt_rot.pitch].max gt 3deg" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_if>
+        <do_elseif value="this.$mpt_rot?">
+          <set_value name="this.$mpt_steerAt" exact="player.age" />
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="true" forcerotation="true" rollintoturns="false" boost="$boost" abortpath="true" uselocalhighways="false" travel="$travel">
+            <position value="this.$mpt_pos" />
+            <rotation value="this.$mpt_rot" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_elseif>
+        <do_else>
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="true" rollintoturns="$bank" boost="$boost" abortpath="true" uselocalhighways="false" travel="$travel">
+            <position value="this.$mpt_pos" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_else>
+      </do_if>
+      <wait exact="50ms" />
+      <resume label="loop" />
+    </actions>
+  </attention>
+  <attention min="unknown">
+    <actions>
+      <set_order_syncpoint_reached order="this.ship.order" />
+      <label name="loop" />
+      <stop_shooting object="this.ship" />
+      <stop_shooting object="this.ship" missiles="true" />
+      <stop_shooting object="this.ship" turrets="true" />
+      <stop_shooting object="this.ship" turrets="true" missiles="true" />
+      <do_if value="this.$mpt_move?">
+        <set_value name="$mv" exact="this.$mpt_move" />
+        <remove_value name="this.$mpt_move" />
+        <set_value name="this.$mpt_moving" exact="true" />
+        <do_if value="$mv.$t == 'gate' and @$mv.$gate.exists">
+          <run_script name="'move.gate'">
+            <param name="gate" value="$mv.$gate" />
+            <param name="noboost" value="true" />
+          </run_script>
+        </do_if>
+        <do_elseif value="$mv.$t == 'dock' and @$mv.$dest.exists">
+          <run_script name="'order.dock'">
+            <param name="destination" value="$mv.$dest" />
+          </run_script>
+        </do_elseif>
+        <set_value name="this.$mpt_moving" exact="false" />
+        <set_value name="this.$mpt_movedAt" exact="player.age" />
+      </do_if>
+      <do_if value="this.ship.dock and this.$mpt_pos? and not @this.$mpt_stayDocked">
+        <set_value name="this.$mpt_moving" exact="true" />
+        <run_script name="'move.undock'" />
+        <set_value name="this.$mpt_moving" exact="false" />
+      </do_if>
+      <do_if value="this.$mpt_pos? and @this.$mpt_sector.exists and not this.ship.dock">
+        <set_value name="$bank" exact="if this.$mpt_bank? then this.$mpt_bank else true" />
+        <set_value name="$boost" exact="@this.$mpt_boost or @this.$mpt_srcBoost" />
+        <set_value name="$travel" exact="@this.$mpt_travel == true" />
+        <do_if value="this.$mpt_rot? and @this.$mpt_still">
+          <set_value name="$turnYaw" exact="this.$mpt_rot.yaw" />
+          <set_value name="$turnPitch" exact="this.$mpt_rot.pitch" />
+          <set_value name="this.$mpt_stillAt" exact="player.age" />
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="false" forcerotation="true" rollintoturns="false" boost="false" abortpath="true" uselocalhighways="false" travel="false">
+            <position value="this.$mpt_pos" />
+            <rotation value="this.$mpt_rot" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+                <check_value value="not @this.$mpt_still or not this.$mpt_rot? or [this.$mpt_rot.yaw - $turnYaw, $turnYaw - this.$mpt_rot.yaw].max gt 3deg or [this.$mpt_rot.pitch - $turnPitch, $turnPitch - this.$mpt_rot.pitch].max gt 3deg" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_if>
+        <do_elseif value="this.$mpt_rot?">
+          <set_value name="this.$mpt_steerAt" exact="player.age" />
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="true" forcerotation="true" rollintoturns="false" boost="$boost" abortpath="true" uselocalhighways="false" travel="$travel">
+            <position value="this.$mpt_pos" />
+            <rotation value="this.$mpt_rot" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_elseif>
+        <do_else>
+          <move_to object="this.ship" destination="this.$mpt_sector" finishonapproach="false" forceposition="false" forcesteering="true" rollintoturns="$bank" boost="$boost" abortpath="true" uselocalhighways="false" travel="$travel">
+            <position value="this.$mpt_pos" />
+            <interrupt>
+              <conditions>
+                <event_object_signalled object="this.ship" param="'mpt_update'" />
+              </conditions>
+            </interrupt>
+          </move_to>
+        </do_else>
+      </do_if>
+      <wait exact="50ms" />
+      <resume label="loop" />
+    </actions>
+  </attention>
+</aiscript>

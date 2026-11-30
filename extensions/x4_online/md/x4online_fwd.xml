@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Fwd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+    <cue name="Globals">
+      <actions>
+        <set_value name="$stats" exact="table[ $in = 0, $done = 0, $notHere = 0, $missing = 0, $held = 0, $holdOn = 0, $holdOff = 0 ]" />
+        <set_value name="$held" exact="table[]" />
+      </actions>
+    </cue>
+
+    <library name="Is_Copy" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <return value="@$s.exists and (md.X4Online_State.Registry.$parked.{$s}? or md.X4Online_Authority.Globals.$parkedShip.{$s}? or md.X4Online_Puppets.Globals.$gidOf.{$s}? or (md.X4Online_Share.Globals.$mapPark? and md.X4Online_Share.Globals.$mapPark.{$s}?))" />
+      </actions>
+    </library>
+
+    <library name="Runs_Object" purpose="run_actions">
+      <params>
+        <param name="o" />
+      </params>
+      <actions>
+        <do_if value="not @$o.exists">
+          <return value="false" />
+        </do_if>
+        <do_if value="$o.isclass.station">
+          <return value="@md.X4Online.Globals.$role == 'host'" />
+        </do_if>
+        <do_if value="$o.isclass.ship">
+          <run_actions ref="Is_Copy" result="$copy">
+            <param name="s" value="$o" />
+          </run_actions>
+          <do_if value="$copy or @$o.type != shiptype.lasertower">
+            <return value="not $copy" />
+          </do_if>
+        </do_if>
+        <do_elseif value="not ($o.isclass.satellite or $o.isclass.navbeacon or $o.isclass.resourceprobe or $o.isclass.mine)">
+          <return value="true" />
+        </do_elseif>
+        <do_if value="not @$o.sector.exists">
+          <return value="true" />
+        </do_if>
+        <run_actions ref="md.X4Online_Deploy.Runs_Here" result="$runs">
+          <param name="sec" value="$o.sector" />
+        </run_actions>
+        <return value="$runs" />
+      </actions>
+    </library>
+
+    <library name="Held_With" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <set_value name="$out" exact="[]" />
+        <do_if value="$s.isclass.ship_l or $s.isclass.ship_xl">
+          <find_object_component name="$inside" object="$s" class="class.ship" owner="faction.player" includeobjects="true" multiple="true" />
+          <do_for_each name="$d" in="$inside">
+            <do_if value="$d != $s and @$d.isoperational and not @md.X4Online_State.Registry.$aboard.{$d}">
+              <append_to_list name="$out" exact="$d" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$s.isclass.ship">
+          <do_for_each name="$l" in="[$s.weapons.all.list, $s.turrets.all.list]">
+            <do_for_each name="$w" in="$l">
+              <append_to_list name="$out" exact="$w" />
+            </do_for_each>
+          </do_for_each>
+        </do_if>
+        <return value="$out" />
+      </actions>
+    </library>
+
+    <library name="Hold_Send" purpose="run_actions">
+      <params>
+        <param name="changes" />
+      </params>
+      <actions>
+        <do_if value="$changes.count gt 0">
+          <do_if value="typeof @player.entity.$x4o_fwdhold != datatype.list">
+            <set_value name="player.entity.$x4o_fwdhold" exact="[]" />
+          </do_if>
+          <do_for_each name="$e" in="$changes">
+            <append_to_list name="player.entity.$x4o_fwdhold" exact="$e" />
+          </do_for_each>
+          <raise_lua_event name="'X4Online.FwdHold'" param="$changes.count" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Hold_Now" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="(@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner') and @event.param.$s.exists" />
+      </conditions>
+      <actions>
+        <set_value name="$s" exact="event.param.$s" />
+        <set_value name="$on" exact="@event.param.$on == 1 and $s.owner == faction.player and not @md.X4Online_State.Registry.$aboard.{$s}" />
+        <run_actions ref="Held_With" result="$with">
+          <param name="s" value="$s" />
+        </run_actions>
+        <set_value name="$changes" exact="[]" />
+        <append_to_list name="$with" exact="$s" />
+        <do_for_each name="$o" in="$with">
+          <do_if value="$on and not Globals.$held.{$o}?">
+            <append_to_list name="$changes" exact="table[ $s = $o, $on = 1 ]" />
+            <set_value name="Globals.$held.{$o}" exact="true" />
+          </do_if>
+          <do_elseif value="not $on and Globals.$held.{$o}?">
+            <append_to_list name="$changes" exact="table[ $s = $o, $on = 0 ]" />
+            <remove_value name="Globals.$held.{$o}" />
+          </do_elseif>
+        </do_for_each>
+        <set_value name="Globals.$stats.$now" exact="@Globals.$stats.$now + $changes.count" />
+        <run_actions ref="Hold_Send">
+          <param name="changes" value="$changes" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <cue name="Hold_Tick" instantiate="true" checkinterval="2s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <set_value name="$want" exact="table[]" />
+        <do_for_each name="$tab" in="[@md.X4Online_State.Registry.$parked, @md.X4Online_Authority.Globals.$parkedShip]">
+          <do_if value="typeof $tab == datatype.table">
+            <do_for_each name="$s" valuename="$v" in="$tab">
+              <do_if value="@$s.isoperational and $s.owner == faction.player and not @md.X4Online_State.Registry.$aboard.{$s}">
+                <set_value name="$want.{$s}" exact="true" />
+              </do_if>
+            </do_for_each>
+          </do_if>
+        </do_for_each>
+        <set_value name="$more" exact="[]" />
+        <do_if value="@md.X4Online.Globals.$role == 'joiner'">
+          <find_station name="$more" space="player.galaxy" owner="faction.player" multiple="true" />
+        </do_if>
+        <run_actions ref="md.X4Online_Deploy.Mine_All" result="$dep" />
+        <do_for_each name="$o" in="$dep">
+          <append_to_list name="$more" exact="$o" />
+        </do_for_each>
+        <do_for_each name="$o" in="$more">
+          <do_if value="not $want.{$o}? and @$o.exists and not md.X4Online_Deploy.Globals.$isCopy.{$o}?">
+            <run_actions ref="Runs_Object" result="$runs">
+              <param name="o" value="$o" />
+            </run_actions>
+            <do_if value="not $runs">
+              <set_value name="$want.{$o}" exact="true" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <set_value name="$ships" exact="$want.keys.list" />
+        <do_for_each name="$s" in="$ships">
+          <do_if value="$s.isclass.ship">
+            <run_actions ref="Held_With" result="$with">
+              <param name="s" value="$s" />
+            </run_actions>
+            <do_for_each name="$w" in="$with">
+              <set_value name="$want.{$w}" exact="true" />
+            </do_for_each>
+          </do_if>
+        </do_for_each>
+        <set_value name="$changes" exact="[]" />
+        <do_for_each name="$o" valuename="$v" in="$want">
+          <do_if value="not Globals.$held.{$o}?">
+            <append_to_list name="$changes" exact="table[ $s = $o, $on = 1 ]" />
+            <set_value name="Globals.$held.{$o}" exact="true" />
+            <set_value name="Globals.$stats.$holdOn" operation="add" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$gone" exact="[]" />
+        <do_for_each name="$o" valuename="$v" in="Globals.$held">
+          <do_if value="not $want.{$o}?">
+            <append_to_list name="$gone" exact="$o" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$o" in="$gone">
+          <append_to_list name="$changes" exact="table[ $s = $o, $on = 0 ]" />
+          <remove_value name="Globals.$held.{$o}" />
+          <set_value name="Globals.$stats.$holdOff" operation="add" />
+        </do_for_each>
+        <set_value name="Globals.$stats.$held" exact="Globals.$held.keys.count" />
+        <run_actions ref="Hold_Send">
+          <param name="changes" value="$changes" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <cue name="Hold_Loaded" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$held" exact="table[]" />
+        <raise_lua_event name="'X4Online.FwdClear'" />
+        <run_actions ref="Journal_Give" />
+      </actions>
+    </cue>
+
+    <cue name="Journal_Lua_Restart" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lua_Restart" />
+      </conditions>
+      <actions>
+        <run_actions ref="Journal_Give" />
+      </actions>
+    </cue>
+
+    <library name="Journal_Give" purpose="run_actions">
+      <actions>
+        <set_value name="$list" exact="[]" />
+        <do_if value="typeof @Globals.$journal == datatype.table">
+          <do_for_each name="$k" valuename="$v" in="Globals.$journal">
+            <append_to_list name="$list" exact="$v" />
+          </do_for_each>
+        </do_if>
+        <do_if value="$list.count gt 0">
+          <set_value name="player.entity.$x4o_fwdj" exact="$list" />
+          <raise_lua_event name="'X4Online.FwdJournal'" param="$list.count" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Journal_In" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Fwd'" control="'Journal'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <do_if value="typeof @Globals.$journal != datatype.table">
+          <set_value name="Globals.$journal" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @$q.$k == datatype.string">
+          <do_if value="typeof @$q.$e == datatype.list and $q.$e.count gt 0">
+            <set_value name="Globals.$journal.{'$' + $q.$k}" exact="table[ $k = $q.$k, $e = $q.$e ]" />
+          </do_if>
+          <do_else>
+            <remove_value name="Globals.$journal.{'$' + $q.$k}" />
+          </do_else>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Journal_Take" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="typeof @event.param.$fj.$k == datatype.string and typeof @event.param.$fj.$e == datatype.list" />
+      </conditions>
+      <actions>
+        <do_if value="typeof @Globals.$journal != datatype.table">
+          <set_value name="Globals.$journal" exact="table[]" />
+        </do_if>
+        <set_value name="Globals.$journal.{'$' + event.param.$fj.$k}" exact="event.param.$fj" />
+        <do_if value="typeof @player.entity.$x4o_fwdrp != datatype.list">
+          <set_value name="player.entity.$x4o_fwdrp" exact="[]" />
+        </do_if>
+        <append_to_list name="player.entity.$x4o_fwdrp" exact="table[ $from = @event.param.$from, $e = event.param.$fj.$e ]" />
+        <raise_lua_event name="'X4Online.FwdReplay'" param="event.param.$fj.$e.count" />
+      </actions>
+    </cue>
+
+    <cue name="On_In" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Fwd'" control="'In'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <set_value name="Globals.$stats.$in" operation="add" />
+        <set_value name="$o" exact="[]" />
+        <set_value name="$ok" exact="1" />
+        <set_value name="$copy" exact="0" />
+        <set_value name="$first" exact="null" />
+        <do_all exact="[@$q.$count, 0].max" counter="$j">
+          <set_value name="$k" exact="$q.{'$k' + $j}" />
+          <set_value name="$x" exact="@md.X4Online_Authority.Globals.$local.{'$' + $k}" />
+          <do_if value="not @$x.exists">
+            <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+              <param name="k" value="$k" />
+              <param name="c" value="@$q.{'$c' + $j}" />
+              <param name="m" value="@$q.{'$m' + $j}" />
+              <param name="deploy" value="true" />
+            </run_actions>
+          </do_if>
+          <do_if value="@$x.exists">
+            <append_to_list name="$o" exact="[$q.{'$i' + $j}, $x]" />
+            <do_if value="not $first">
+              <set_value name="$first" exact="$x" />
+            </do_if>
+          </do_if>
+          <do_else>
+            <set_value name="$ok" exact="0" />
+          </do_else>
+        </do_all>
+        <do_all exact="[@$q.$scount, 0].max" counter="$j">
+          <set_value name="$sm" exact="@macro.{$q.{'$sm' + $j}}" />
+          <set_value name="$sx" exact="null" />
+          <do_if value="$sm">
+            <find_sector name="$sx" space="player.galaxy" macro="$sm" />
+          </do_if>
+          <do_if value="@$sx.exists">
+            <append_to_list name="$o" exact="[$q.{'$si' + $j}, $sx]" />
+          </do_if>
+        </do_all>
+        <do_if value="$ok == 1 and not $first">
+          <set_value name="$ok" exact="0" />
+        </do_if>
+        <do_if value="$ok == 0">
+          <set_value name="Globals.$stats.$missing" operation="add" />
+        </do_if>
+        <do_else>
+          <run_actions ref="Runs_Object" result="$runs">
+            <param name="o" value="$first" />
+          </run_actions>
+          <do_if value="not $runs and @$q.$cp == 1">
+            <run_actions ref="Is_Copy" result="$isCopy">
+              <param name="s" value="$first" />
+            </run_actions>
+            <do_if value="$isCopy">
+              <set_value name="$copy" exact="1" />
+            </do_if>
+          </do_if>
+          <do_if value="$copy == 1">
+            <set_value name="Globals.$stats.$onCopy" exact="@Globals.$stats.$onCopy + 1" />
+            <debug_text text="'[X4Online] fwd: %s on %s (%s) from slot %s, made on the copy here'.[$q.$fn, @$first.knownname, @$first.idcode, $q.$from]" filter="general" />
+          </do_if>
+          <do_elseif value="not $runs">
+            <set_value name="$ok" exact="0" />
+            <set_value name="Globals.$stats.$notHere" operation="add" />
+          </do_elseif>
+          <do_else>
+            <set_value name="Globals.$stats.$done" operation="add" />
+            <do_if value="not Globals.$stats.$byFn?">
+              <set_value name="Globals.$stats.$byFn" exact="table[]" />
+            </do_if>
+            <set_value name="Globals.$stats.$byFn.{'$' + $q.$fn}" exact="@Globals.$stats.$byFn.{'$' + $q.$fn} + 1" />
+            <set_value name="Globals.$stats.$last" exact="table[ $fn = $q.$fn, $o = $first, $from = $q.$from, $at = player.age ]" />
+            <debug_text text="'[X4Online] fwd: %s on %s (%s) from slot %s, made here'.[$q.$fn, @$first.knownname, @$first.idcode, $q.$from]" filter="general" />
+          </do_else>
+        </do_else>
+        <do_if value="@$q.$cp == 1 and $copy != 1 and $ok != 1 and @Globals.$stats.$cpLog lt 40">
+          <set_value name="Globals.$stats.$cpLog" exact="@Globals.$stats.$cpLog + 1" />
+          <debug_text text="'[X4Online] fwd: %s for copies on %s (key %s) from slot %s not made here: %s'.[$q.$fn, @$first.knownname, @$q.$k1, $q.$from, if not $first then 'no object by its key' else 'neither run nor a copy here']" filter="general" />
+        </do_if>
+        <do_if value="typeof @player.entity.$x4o_fwddo == datatype.list">
+          <append_to_list name="player.entity.$x4o_fwddo" exact="table[ $n = $q.$n, $ok = $ok, $o = $o, $copy = $copy ]" />
+        </do_if>
+        <do_else>
+          <set_value name="player.entity.$x4o_fwddo" exact="[table[ $n = $q.$n, $ok = $ok, $o = $o, $copy = $copy ]]" />
+        </do_else>
+        <raise_lua_event name="'X4Online.FwdDo'" param="$q.$n" />
+      </actions>
+    </cue>
+
+    <cue name="On_Fallback" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Fwd'" control="'Fallback'" />
+      </conditions>
+      <actions>
+        <set_value name="$fn" exact="'%s'.[@event.param3.$fn]" />
+        <set_value name="$x" exact="@event.param3.$obj" />
+        <set_value name="Globals.$stats.$fallback" exact="@Globals.$stats.$fallback + 1" />
+        <do_if value="$fn == 'TakeShipFromInternalStorage' and @$x.isoperational and (@$x.dock or @$x.isinternallystored)">
+          <run_actions ref="Runs_Object" result="$runs">
+            <param name="o" value="$x" />
+          </run_actions>
+          <do_if value="$runs">
+            <cancel_all_orders object="$x" />
+            <create_order name="$u" object="$x" id="'Undock'" immediate="true" />
+            <debug_text text="'[X4Online] fwd: %s refused on %s (%s, docked at %s): launched by an Undock (%s)'.[$fn, $x.knownname, $x.idcode, @$x.dock.container.knownname, @$u.exists]" filter="general" />
+          </do_if>
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] fwd: %s refused on %s; no fallback (operational %s, docked %s, stored %s)'.[$fn, @$x.knownname, @$x.isoperational, @$x.dock != null, @$x.isinternallystored]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>

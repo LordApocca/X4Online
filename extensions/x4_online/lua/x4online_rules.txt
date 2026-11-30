@@ -1,0 +1,186 @@
+if X4ONLINE_RULES_LOADED then return end
+X4ONLINE_RULES_LOADED = true
+
+local ffi = require("ffi")
+local C = ffi.C
+for _, d in ipairs({
+  "typedef uint64_t UniverseID;",
+  "const char* GetTerraformingActiveProject(UniverseID clusterid);",
+  "bool CanAbortActiveTerraformingProject(UniverseID clusterid);",
+  "void AbortActiveTerraformingProject(UniverseID clusterid);",
+  "uint32_t GetNumTerraformingProjects(UniverseID clusterid, bool useevents);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local function active(cluster)
+  local ok, p = pcall(function() return C.GetTerraformingActiveProject(cluster) end)
+  if ok and p ~= nil then
+    local s = ffi.string(p)
+    if s ~= "" then return s end
+  end
+  return ""
+end
+
+local function call(f, ...)
+  local ok, r = pcall(f, ...)
+  if ok then return r end
+  return "error: " .. tostring(r)
+end
+
+RegisterEvent("X4Online.TerraProbe", function(_, param)
+  local cluster = ConvertStringTo64Bit(tostring(param))
+  AddUITriggeredEvent("X4Online_Rules", "TerraProbe", {
+    active = active(cluster),
+    canabort = tostring(call(function() return C.CanAbortActiveTerraformingProject(cluster) end)),
+    projects = tostring(call(function() return C.GetNumTerraformingProjects(cluster, false) end)),
+  })
+end)
+
+RegisterEvent("X4Online.AbortTerraforming", function(_, param)
+  local cluster = ConvertStringTo64Bit(tostring(param))
+  local before = active(cluster)
+  local can = call(function() return C.CanAbortActiveTerraformingProject(cluster) end)
+  if can == true then
+    call(function() C.AbortActiveTerraformingProject(cluster) end)
+  end
+  AddUITriggeredEvent("X4Online_Rules", "TerraAborted", {
+    before = before, canabort = tostring(can), after = active(cluster),
+  })
+end)
+
+pcall(ffi.cdef, "bool SetOrderLoop(UniverseID controllableid, size_t orderidx, bool checkonly);")
+RegisterEvent("X4Online.OrderLoop", function(_, param)
+  local id = ConvertStringTo64Bit(tostring(param))
+  local done = nil
+  for _, idx in ipairs({ 1, 0 }) do
+    local ok = call(function() return C.SetOrderLoop(id, idx, true) end)
+    if ok == true then
+      local set = call(function() return C.SetOrderLoop(id, idx, false) end)
+      done = string.format("index %d: %s", idx, tostring(set))
+      break
+    end
+  end
+  DebugError("[X4Online] rules: order loop for " .. tostring(param) .. ": " .. (done or "refused at index 1 and 0"))
+end)
+pcall(ffi.cdef, "void ResetOrderLoop(UniverseID controllableid);")
+RegisterEvent("X4Online.OrderLoopOff", function(_, param)
+  local id = ConvertStringTo64Bit(tostring(param))
+  local ok = call(function() C.ResetOrderLoop(id) return true end)
+  DebugError("[X4Online] rules: order loop off for " .. tostring(param) .. ": " .. tostring(ok))
+end)
+
+for _, d in ipairs({
+  "UniverseID GetPlayerID(void);",
+  "typedef struct { size_t queueidx; const char* state; const char* statename; const char* orderdef; size_t actualparams; bool enabled; bool isinfinite; bool issyncpointreached; bool istemporder; bool isoverride; } Order2;",
+  "uint32_t GetNumOrders(UniverseID controllableid);",
+  "uint32_t GetOrders2(Order2* result, uint32_t resultlen, UniverseID controllableid);",
+  "size_t GetOrderQueueFirstLoopIdx(UniverseID controllableid, bool* isvalid);",
+  "size_t GetOrderQueueCurrentIdx(UniverseID controllableid);",
+  "bool EnableOrder(UniverseID controllableid, size_t idx);",
+  "bool AdjustOrder(UniverseID controllableid, size_t idx, size_t newidx, bool enabled, bool forcestates, bool checkonly);",
+  "void SetCurrentLoopOrder(UniverseID controllableid, size_t idx, bool enabled, bool forcestates, bool checkonly);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local function fld(r, k)
+  local v = r[k]
+  if v == nil then v = r["$" .. k] end
+  return v
+end
+
+local function queuePlaces(id)
+  local n = tonumber(C.GetNumOrders(id)) or 0
+  local b = ffi.new("Order2[?]", math.max(1, n))
+  n = tonumber(C.GetOrders2(b, n, id)) or 0
+  local idx, en = {}, {}
+  for i = 0, n - 1 do
+    local o = b[i]
+    local def = o.orderdef ~= nil and ffi.string(o.orderdef) or ""
+    if not o.isoverride and def ~= "DockAt" and def ~= "Undock" then
+      idx[#idx + 1] = tonumber(o.queueidx)
+      en[#en + 1] = o.enabled
+    end
+  end
+  local valid = ffi.new("bool[1]")
+  local first = tonumber(C.GetOrderQueueFirstLoopIdx(id, valid)) or 0
+  local loops = valid[0] and true or false
+  if loops then
+    local cur = tonumber(C.GetOrderQueueCurrentIdx(id)) or 0
+    for s = 1, #idx do
+      if idx[s] == cur then
+        local ri, re = {}, {}
+        for j = 0, #idx - 1 do
+          local p = (s - 1 + j) % #idx + 1
+          ri[#ri + 1], re[#re + 1] = idx[p], en[p]
+        end
+        idx, en = ri, re
+        break
+      end
+    end
+  end
+  return idx, en, loops, first
+end
+
+local function applyQueueState(id, r)
+  local idx, en, loops, first = queuePlaces(id)
+  local want = tonumber(fld(r, "n")) or 0
+  if #idx < want or #idx == 0 then
+    return false, string.format("%d of %d orders here", #idx, want), loops, #idx
+  end
+  local wen = fld(r, "en")
+  wen = type(wen) == "table" and wen or {}
+  local changed = 0
+  for s = 1, math.min(#idx, want) do
+    local w = tonumber(wen[s])
+    if w ~= nil and (w == 1) ~= en[s] then
+      if w == 1 then call(function() return C.EnableOrder(id, idx[s]) end)
+      else call(function() return C.AdjustOrder(id, idx[s], idx[s], false, false, false) end) end
+      changed = changed + 1
+    end
+  end
+  local on, f, cur = tonumber(fld(r, "on")) == 1, tonumber(fld(r, "first")) or 0, tonumber(fld(r, "cur")) or 0
+  local why = string.format("%d flags", changed)
+  if on and f >= 1 and f <= #idx then
+    if not loops or first ~= idx[f] then
+      local can = call(function() return C.SetOrderLoop(id, idx[f], true) end)
+      if can ~= true then return false, "loop refused at place " .. f, loops, #idx end
+      call(function() return C.SetOrderLoop(id, idx[f], false) end)
+      why = why .. ", loop from place " .. f
+    end
+    if cur >= 1 and cur <= #idx then
+      local w = tonumber(wen[cur])
+      call(function() C.SetCurrentLoopOrder(id, idx[cur], w ~= 0, false, false) return true end)
+      why = why .. ", current place " .. cur
+    end
+  elseif not on and loops then
+    call(function() C.ResetOrderLoop(id) return true end)
+    why = why .. ", loop off"
+  end
+  local _, _, after = queuePlaces(id)
+  return true, why, after, #idx
+end
+
+local stateDone, stateDoneN = {}, 0
+RegisterEvent("X4Online.OrderState", function(_, param)
+  if stateDoneN > 1000 then stateDone, stateDoneN = {}, 0 end
+  local okb, q = pcall(function()
+    return GetNPCBlackboard(ConvertStringTo64Bit(tostring(C.GetPlayerID())), "$x4o_loopq")
+  end)
+  if not okb or type(q) ~= "table" then return end
+  local id = ConvertStringTo64Bit(tostring(param))
+  for _, r in ipairs(q) do
+    local seq = tostring(fld(r, "q"))
+    local ship = fld(r, "ship")
+    if not stateDone[seq] and ship ~= nil and ConvertStringTo64Bit(tostring(ship)) == id then
+      stateDone[seq] = true
+      stateDoneN = stateDoneN + 1
+      local okc, ok, why, loops, n = pcall(applyQueueState, id, r)
+      if not okc then ok, why = false, tostring(ok) end
+      DebugError("[X4Online] rules: queue state for " .. tostring(param) .. ": " .. tostring(why))
+      AddUITriggeredEvent("X4Online_Rules", "OrderState", { q = fld(r, "q"), ship = ConvertStringToLuaID(tostring(param)),
+        ok = ok and 1 or 0, why = tostring(why), loop = loops and 1 or 0, n = n or 0 })
+    end
+  end
+end)

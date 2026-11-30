@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]/do_if[1][@value=&quot;not this.isplayerowned and ((@this.assignedcontrolled.order.id == 'Explore') or (@this.assignedcontrolled.order.id == 'MiningRoutine' and this.assignedcontrolled.order.$resourcescout))&quot;]/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and ((@this.assignedcontrolled.order.id == 'Explore') or (@this.assignedcontrolled.order.id == 'MiningRoutine' and this.assignedcontrolled.order.$resourcescout))</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[7]/do_elseif[1][@value='not this.isplayerowned and not this.assignedcontrolled.iscapitalship and this.assignedcontrolled.dps.lasers.all']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not this.assignedcontrolled.iscapitalship and this.assignedcontrolled.dps.lasers.all</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/show_notification[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/write_to_logbook[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

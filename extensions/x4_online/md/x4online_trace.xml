@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Trace" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$ev != datatype.table">
+          <set_value name="Globals.$ev" exact="table[]" />
+          <set_value name="Globals.$order" exact="[]" />
+        </do_if>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $notes = 0, $keysDropped = 0, $dumps = 0 ]" />
+        </do_if>
+        <do_if value="not Globals.$on?">
+          <set_value name="Globals.$on" exact="true" />
+        </do_if>
+        <do_if value="not Globals.$echo?">
+          <set_value name="Globals.$echo" exact="false" />
+        </do_if>
+        <do_if value="not Globals.$perKey?">
+          <set_value name="Globals.$perKey" exact="12" />
+        </do_if>
+        <do_if value="not Globals.$maxKeys?">
+          <set_value name="Globals.$maxKeys" exact="400" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Key_Of" purpose="run_actions">
+      <params>
+        <param name="o" />
+      </params>
+      <actions>
+        <do_if value="typeof $o == datatype.string">
+          <return value="$o" />
+        </do_if>
+        <do_if value="not @$o.exists">
+          <return value="null" />
+        </do_if>
+        <set_value name="$pg" exact="md.X4Online_Puppets.Globals" />
+        <do_if value="$pg.$gidOf? and $pg.$gidOf.{$o}?">
+          <set_value name="$pk" exact="@$pg.$puppets.{'$g' + $pg.$gidOf.{$o}}.$k" />
+          <do_if value="$pk and $pk != ''">
+            <return value="$pk" />
+          </do_if>
+        </do_if>
+        <set_value name="$a" exact="md.X4Online_Authority.Globals" />
+        <return value="if $a.$keyOf? and $a.$keyOf.{$o}? then $a.$keyOf.{$o} else '%s|%s'.[@$o.idcode, @$o.macro.id]" />
+      </actions>
+    </library>
+
+    <library name="Note" purpose="run_actions">
+      <params>
+        <param name="o" default="null" />
+        <param name="k" default="null" />
+        <param name="kind" default="''" />
+        <param name="detail" default="''" />
+      </params>
+      <actions>
+        <do_if value="typeof @Globals.$ev != datatype.table">
+          <run_actions ref="Ensure" />
+        </do_if>
+        <do_if value="not Globals.$on or @player.entity.$mpt_route != 1">
+          <return value="false" />
+        </do_if>
+        <do_if value="typeof $k != datatype.string">
+          <run_actions ref="Key_Of" result="$k">
+            <param name="o" value="$o" />
+          </run_actions>
+        </do_if>
+        <do_if value="typeof $k != datatype.string or $k == ''">
+          <return value="false" />
+        </do_if>
+        <set_value name="$lk" exact="'$' + $k" />
+        <do_if value="typeof @Globals.$ev.{$lk} != datatype.list">
+          <set_value name="Globals.$ev.{$lk}" exact="[]" />
+          <append_to_list name="Globals.$order" exact="$lk" />
+          <do_if value="Globals.$order.count gt Globals.$maxKeys">
+            <set_value name="$old" exact="Globals.$order.{1}" />
+            <remove_value name="Globals.$order.{1}" />
+            <do_if value="Globals.$ev.{$old}?">
+              <remove_value name="Globals.$ev.{$old}" />
+            </do_if>
+            <set_value name="Globals.$stats.$keysDropped" operation="add" />
+          </do_if>
+        </do_if>
+        <set_value name="$line" exact="'%ss %s %s'.[(player.age)i, $kind, $detail]" />
+        <append_to_list name="Globals.$ev.{$lk}" exact="$line" />
+        <do_if value="Globals.$ev.{$lk}.count gt Globals.$perKey">
+          <remove_value name="Globals.$ev.{$lk}.{1}" />
+        </do_if>
+        <set_value name="Globals.$stats.$notes" operation="add" />
+        <do_if value="Globals.$echo">
+          <debug_text text="'[X4Online] trace note %s: %s'.[$k, $line]" filter="general" />
+        </do_if>
+        <return value="true" />
+      </actions>
+    </library>
+
+    <library name="Dump" purpose="run_actions">
+      <params>
+        <param name="o" />
+        <param name="log" default="true" />
+      </params>
+      <actions>
+        <do_if value="typeof @Globals.$ev != datatype.table">
+          <run_actions ref="Ensure" />
+        </do_if>
+        <set_value name="$au" exact="md.X4Online_Authority.Globals" />
+        <set_value name="$pg" exact="md.X4Online_Puppets.Globals" />
+        <set_value name="$out" exact="''" />
+        <do_for_each name="$y" in="if typeof $o == datatype.list then $o else [$o]">
+          <run_actions ref="Key_Of" result="$k">
+            <param name="o" value="$y" />
+          </run_actions>
+          <set_value name="$lk" exact="if typeof $k == datatype.string then '$' + $k else ''" />
+          <set_value name="$bound" exact="if $lk != '' then @$au.$local.{$lk} else null" />
+          <set_value name="$gk" exact="if $lk != '' and $pg.$byKey? then @$pg.$byKey.{$lk} else null" />
+          <set_value name="$pp" exact="if $gk then @$pg.$puppets.{$gk} else null" />
+          <set_value name="$x" exact="if typeof $y != datatype.string and @$y.exists then $y else (if @$bound.exists then $bound else @$pp.$ship)" />
+          <set_value name="$runs" exact="'n/a'" />
+          <do_if value="@$x.exists">
+            <run_actions ref="md.X4Online_Fwd.Runs_Object" result="$runs">
+              <param name="o" value="$x" />
+            </run_actions>
+          </do_if>
+          <run_actions ref="md.X4Online_Authority.Runner_Of" result="$rn">
+            <param name="o" value="$x" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Authority.Sector_Runner" result="$sr">
+            <param name="sec" value="@$x.sector" />
+          </run_actions>
+          <set_value name="$park" exact="if @$x.exists then '%s/%s'.[md.X4Online_State.Registry.$parked.{$x}?, md.X4Online_Authority.Globals.$parkedShip.{$x}?] else 'n/a'" />
+          <set_value name="$ev" exact="if $lk != '' and typeof @Globals.$ev.{$lk} == datatype.list then Globals.$ev.{$lk} else []" />
+          <set_value name="$evs" exact="''" />
+          <do_for_each name="$e" in="$ev">
+            <set_value name="$evs" exact="if $evs == '' then $e else $evs + ' | ' + $e" />
+          </do_for_each>
+          <do_if value="$evs == ''">
+            <set_value name="$evs" exact="'none'" />
+          </do_if>
+          <set_value name="$line" exact="'trace %s: runs here=%s runner slot=%s parked=%s sector=%s sector runner=%s; slot %s (%s); object %s (%s) owner %s operational %s docked at %s; bound copy %s; puppet of slot %s; hand-over to %s; ledger %s; events: %s'.[$k, $runs, $rn, $park, @$x.sector.knownname, $sr, @md.X4Online.Globals.$slot, @md.X4Online.Globals.$role, @$x.knownname, @$x.idcode, @$x.owner.id, @$x.isoperational, @$x.dock.container.knownname, if @$bound.exists then (if $bound == $x then 'same' else '%s (%s)'.[$bound.knownname, $bound.idcode]) else 'none', if $pp then @$pp.$slot else 'none', if $lk != '' then @$au.$pending.{$lk}.$to else null, if $lk != '' then @$au.$runner.{$lk} else null, $evs]" />
+          <do_if value="$log">
+            <debug_text text="'[X4Online] ' + $line" filter="general" />
+          </do_if>
+          <set_value name="$out" exact="if $out == '' then $line else $out + ' || ' + $line" />
+          <set_value name="Globals.$stats.$dumps" operation="add" />
+        </do_for_each>
+        <return value="$out" />
+      </actions>
+    </library>
+
+    <cue name="Dump_From_Lua" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Trace'" control="'Dump'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Dump">
+          <param name="o" value="event.param3" />
+        </run_actions>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

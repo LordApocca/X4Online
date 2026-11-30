@@ -1,0 +1,27 @@
+; The parts of the game's Lua API (lua51_64.dll, LuaJIT 2.1) that x4online_pipe.c calls. build_game_bridge.ps1 turns
+; this into an import library; at run time the DLL binds to the lua51_64.dll the game has already loaded.
+LIBRARY lua51_64
+EXPORTS
+  lua_pushnil
+  lua_pushboolean
+  lua_pushinteger
+  lua_pushlstring
+  lua_pushstring
+  lua_createtable
+  luaL_checklstring
+  luaL_checkinteger
+  luaL_checknumber
+  luaL_setfuncs
+  lua_pushnumber
+  lua_setfield
+  lua_rawseti
+  lua_rawgeti
+  lua_settop
+  lua_gettop
+  lua_type
+  lua_tonumber
+  lua_toboolean
+  lua_tolstring
+  lua_topointer
+  lua_tocfunction
+  lua_objlen

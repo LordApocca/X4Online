@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+  <title>X4 Online</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M20 9 30 15v10l-10 6-10-6V15z" fill="currentColor" opacity=".18"/>
+          <path d="M13 14l14 12M27 14 13 26" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span class="wordmark">X4 <b>ONLINE</b></span>
+      </div>
+      <nav id="nav" class="nav" role="tablist" hidden>
+        <button class="nav-tab" data-page="hub" role="tab">Hub</button>
+        <button class="nav-tab" data-page="servers" role="tab">Servers</button>
+        <button class="nav-tab" data-page="lobby" role="tab" hidden>Lobby<span class="live" aria-hidden="true"></span></button>
+        <button class="nav-tab" data-page="faction" role="tab">Faction</button>
+        <button class="nav-tab" data-page="account" role="tab">Account</button>
+        <button id="nav-admin" class="nav-tab nav-admin" data-page="admin" role="tab" hidden><span class="star" aria-hidden="true">★</span>Admin</button>
+      </nav>
+      <div class="spacer"></div>
+      <div id="link" class="link" hidden>
+        <span class="dot"></span><span id="link-text">Online</span>
+      </div>
+      <button id="btn-update" class="btn small primary" hidden></button>
+      <div id="me" class="me" hidden>
+        <span id="me-logo" class="me-logo" hidden></span>
+        <span id="me-avatar" class="avatar"></span>
+        <span class="me-text"><span id="me-name"></span><small id="me-faction"></small></span>
+      </div>
+    </header>
+
+    <main>
+      <div id="busy" class="busy" hidden role="status" aria-live="polite">
+        <div class="busy-mark" aria-hidden="true">
+          <svg class="busy-ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="54"/></svg>
+          <svg class="busy-logo" viewBox="0 0 40 40">
+            <path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M20 9 30 15v10l-10 6-10-6V15z" fill="currentColor" opacity=".18"/>
+            <path d="M13 14l14 12M27 14 13 26" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h2 id="busy-title" class="busy-title"></h2>
+        <p id="busy-text" class="busy-text"></p>
+        <div id="busy-bar" class="busy-bar" hidden><span></span></div>
+      </div>
+      <section id="view-signin" class="view">
+        <div class="signin-hero">
+          <h1>X4: Online</h1>
+          <p>Online multiplayer for X4 Foundations with support for up to 8 players, with their own faction and progression.</p>
+        </div>
+
+        <div id="auth-notices" class="auth-notices" hidden></div>
+        <div class="panel signin-card">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-auth="login" role="tab">Sign in</button>
+            <button class="tab" data-auth="register" role="tab">Create account</button>
+          </div>
+          <form id="auth-form" autocomplete="off" novalidate>
+            <label class="field">
+              <span>Account name</span>
+              <input id="auth-name" maxlength="20" spellcheck="false" aria-label="Account name">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <span class="pw">
+                <input id="auth-password" type="password" maxlength="128" aria-label="Password">
+                <button id="btn-reveal" type="button" class="reveal" title="Show password" aria-label="Show password"></button>
+              </span>
+            </label>
+            <label class="field register-only" hidden>
+              <span>Repeat password</span>
+              <input id="auth-password2" type="password" maxlength="128" aria-label="Repeat password">
+            </label>
+            <p class="hint register-only" hidden>Names are 3 to 20 letters, digits, - or _. Passwords need at least 8 characters.</p>
+            <p id="caps" class="hint warn" hidden>Caps Lock is on.</p>
+            <label class="check"><input id="auth-remember" type="checkbox" checked><span>Keep me signed in on this PC</span></label>
+            <button id="btn-auth" type="submit" class="btn primary wide">Sign in</button>
+          </form>
+          <p id="auth-status" class="status-line" role="status"></p>
+        </div>
+        <p class="signin-legal">X4: Online is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Egosoft GmbH. X4: Foundations and Egosoft are trademarks of Egosoft GmbH, used here only to name the game this mod works with.</p>
+      </section>
+
+      <section id="view-work" class="view" hidden>
+        <div id="pages" class="pages">
+
+          <div id="page-hub" class="page scroll" hidden>
+            <div class="panel hero">
+              <p class="eyebrow">Welcome, <span id="hub-name"></span></p>
+              <h1>X4: Online</h1>
+              <p class="lead">X4: Online is a multiplayer mod for X4: Foundations. One player hosts their own save as a shared universe, and up to seven friends play in it at the same time, each with their own faction, ships, stations, money and research. Everyone flies in real time; the host's game keeps the universe and saves it for the next session.</p>
+              <div class="how">
+                <div><b>1</b><span><strong>Host or join.</strong> Open <em>Servers</em>, host one of your saves or join a session someone else is hosting.</span></div>
+                <div><b>2</b><span><strong>Get ready.</strong> Joiners download the host's universe right here in the app, then press Ready.</span></div>
+                <div><b>3</b><span><strong>Play.</strong> When the host starts, the app opens X4 for everyone and loads the universe.</span></div>
+              </div>
+              <div class="row hero-actions">
+                <button class="btn primary" data-goto="servers">Find a session</button>
+                <button class="btn" data-goto="faction">Set up your faction</button>
+              </div>
+            </div>
+            <div id="hub-update" class="panel update-card" hidden>
+              <div class="panel-head"><h2>Update available</h2><span id="hub-update-ver" class="tag"></span></div>
+              <p id="hub-update-notes" class="muted"></p>
+              <button id="hub-update-btn" class="btn primary">Update now</button>
+            </div>
+            <div id="road-panel" class="panel roadmap">
+              <div class="panel-head"><h2>Roadmap</h2><span class="tag">What's coming</span></div>
+              <div id="road-list" class="road-list"></div>
+            </div>
+            <div class="panel changelog">
+              <div class="panel-head">
+                <h2>Patch notes</h2>
+                <div id="log-filter" class="chips" role="group" aria-label="Show">
+                  <button class="chip on" data-kind="all">All</button>
+                  <button class="chip" data-kind="app">App</button>
+                  <button class="chip" data-kind="mod">Mod</button>
+                </div>
+              </div>
+              <p class="hint"><span class="kind app">App</span> changes are in X4 Online itself; <span class="kind mod">Mod</span> changes are in the game.</p>
+              <div id="log-list" class="log-list"></div>
+            </div>
+          </div>
+
+          <div id="page-servers" class="page stack" hidden>
+            <div class="panel grow sessions">
+              <div class="panel-head">
+                <h2>Sessions <span id="session-count" class="count">0</span></h2>
+                <select id="session-sort" class="sort" aria-label="Sort sessions" title="Sort sessions">
+                  <option value="ping">Ping: lowest</option>
+                  <option value="open">Open first</option>
+                  <option value="players">Players online: most</option>
+                  <option value="free">Free slots: most</option>
+                  <option value="played">Play time: longest</option>
+                  <option value="dlcs">DLCs: most</option>
+                  <option value="newest">Newest</option>
+                  <option value="name">Name: A–Z</option>
+                  <option value="host">Host: A–Z</option>
+                </select>
+                <input id="session-filter" class="search" placeholder="Filter" aria-label="Filter sessions">
+              </div>
+              <div class="session-wrap">
+                <div id="session-list" class="list scroll"></div>
+                <div id="update-note" class="uisafe-note" hidden>
+                  <h3 id="update-note-title">Update X4 Online</h3>
+                  <p>A new version of X4 Online is out. Update before you join a session: the app restarts with it and updates the X4 Online mod. Close X4 first.</p>
+                  <button id="update-note-btn" class="btn primary" type="button">Update now</button>
+                </div>
+                <div id="nogame-note" class="uisafe-note" hidden>
+                  <h3>X4 wasn’t found on this PC</h3>
+                  <p>X4 Online works with the Steam version of X4: Foundations and looked in your Steam libraries. If X4 is in a Steam library the app didn’t find, show the app where it is to join and host sessions. GOG and Epic copies aren’t supported.</p>
+                  <button class="btn primary choose-game" type="button">Choose X4 folder…</button>
+                </div>
+                <div id="uisafe-note" class="uisafe-note" hidden>
+                  <h3>Protected UI Mode is on</h3>
+                  <p>X4’s Protected UI Mode stops the X4 Online mod from connecting to X4, so you can’t host or join sessions while it’s on.</p>
+                  <button id="uisafe-off" class="btn primary" type="button">Turn it off</button>
+                  <p class="hint">X4 Online changes only this setting, in your X4 profile, and X4 must be closed.</p>
+                </div>
+                <div id="mods-note" class="uisafe-note" hidden>
+                  <h3>Other extensions are on</h3>
+                  <p>X4 Online is made to run without other mods. A session only takes players whose X4 runs the same extensions as the host’s, so these may keep you out of sessions or cause problems in play:</p>
+                  <p id="mods-list" class="mods-list"></p>
+                  <button id="mods-ok" class="btn" type="button">Dismiss</button>
+                </div>
+              </div>
+            </div>
+            <section id="host-box" class="panel host-box">
+              <button id="host-toggle" class="host-toggle" type="button" aria-label="Open hosting" aria-expanded="false" aria-controls="host-body">
+                <span class="host-toggle-text"><b>Host a universe</b><small>Open one of your saves for other players to join</small></span>
+                <span class="chev" aria-hidden="true"></span>
+              </button>
+              <div id="host-body" class="host-body">
+                <form id="host-form" class="host-inner" autocomplete="off">
+                  <p class="hint warn">&#9888; Only host a save you can afford to lose. X4: Online is still in development, and a session can damage the universe it runs in. Keep a copy of the save.</p>
+                  <div class="pair">
+                    <label class="field"><span>Session name</span><input id="host-name" maxlength="40" placeholder="e.g. Argon frontier co-op" aria-label="Session name"></label>
+                    <label class="field"><span>Password <em>(optional)</em></span><input id="host-password" type="password" maxlength="32" aria-label="Session password"></label>
+                  </div>
+                  <label class="field"><span>Description <em>(optional, shown when players open your session)</em> <em id="host-desc-count"></em></span><textarea id="host-desc" maxlength="200" rows="2" placeholder="e.g. Relaxed trading and building, new players welcome" aria-label="Session description"></textarea></label>
+                  <label class="field"><span>Universe <em>(your save, opened when you start)</em></span><select id="host-save" aria-label="Save to host"></select></label>
+                  <p id="host-save-note" class="hint" hidden></p>
+                  <p id="host-save-slots" class="hint" hidden></p>
+                  <div class="pair">
+                    <label class="field"><span>Players <em>(you included)</em></span><select id="host-players" aria-label="Player limit"></select></label>
+                    <label class="check host-check"><input id="host-hotjoin" type="checkbox" checked><span>Players can join during play</span></label>
+                  </div>
+                  <div id="host-dlcs-field" class="field" hidden><span>DLCs <em>(press a tag to turn it on or off)</em></span><div id="host-dlcs" class="dlcs pick"></div></div>
+                  <p id="host-players-note" class="hint warn" hidden>&#9888; More than 2 players is very experimental: it has had little testing. Expect problems.</p>
+                  <label id="host-relay-row" class="check host-check" hidden><input id="host-relay" type="checkbox"><span>Host through the server <em>(admins: no port to open on your router)</em></span></label>
+                  <label id="host-gamelog-row" class="check host-check" hidden><input id="host-gamelog" type="checkbox"><span>Full game logs <em>(testers and staff: every player's X4 writes its whole debug log, debuglog.txt in their X4 profile folder)</em></span></label>
+                  <button id="btn-host" class="btn wide primary" type="submit">Host session</button>
+                </form>
+              </div>
+            </section>
+          </div>
+
+          <div id="page-lobby" class="page stack" hidden>
+            <div class="panel grow">
+              <div class="session-title">
+                <div>
+                  <h2 id="room-name"></h2>
+                  <p id="room-sub" class="muted"></p>
+                </div>
+                <span id="room-state" class="pill"></span>
+              </div>
+              <div class="session-wrap">
+                <div id="slot-list" class="list scroll"></div>
+                <div id="reach-panel" class="uisafe-note" hidden>
+                  <h3>Players outside your network can't join</h3>
+                  <p id="reach-text" class="warn-text"></p>
+                  <p>Forward TCP port <b id="reach-port">47801</b> on your router to this PC, or turn on UPnP there, then check again. Players on your own network can still join; nobody else sees the session until a check passes.</p>
+                  <button id="reach-again" class="btn primary" type="button">Check again</button>
+                </div>
+              </div>
+              <p id="room-banner" class="banner"></p>
+              <div class="row">
+                <button id="btn-ready" class="btn primary grow">Ready</button>
+                <button id="btn-start" class="btn primary grow" hidden>Start session</button>
+                <button id="btn-leave" class="btn ghost">Leave</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="page-faction" class="page stack" autocomplete="off" hidden>
+            <div class="panel grow scroll faction-main">
+              <p class="hint">Used when you join a session. A new empire gets these the first time you join a universe; after that it keeps them. Changes count from your next new universe.</p>
+              <div class="panel-head sub-head"><h2>Your character</h2></div>
+              <div class="pair">
+                <label class="field"><span>Name</span><input id="f-char" maxlength="30" placeholder="Your pilot's name" aria-label="Character name"></label>
+                <div class="field"><span>Sex</span>
+                  <div class="seg" role="radiogroup" aria-label="Sex">
+                    <button type="button" class="seg-btn" data-sex="male" role="radio">Male</button>
+                    <button type="button" class="seg-btn" data-sex="female" role="radio">Female</button>
+                  </div>
+                </div>
+              </div>
+              <label class="field"><span>Look</span><select id="f-model" aria-label="Character model"></select></label>
+              <p class="hint">Your look applies every time you join, also in a universe you’ve played before. A look from a DLC needs that DLC in the host’s universe.</p>
+              <label class="field"><span>Ship name</span><input id="f-ship" maxlength="30" placeholder="Your starting ship's name" aria-label="Ship name"></label>
+              <div class="panel-head sub-head"><h2>Your faction</h2><span id="faction-badge" class="tag"></span></div>
+              <div class="pair">
+                <label class="field"><span>Faction name</span><input id="f-name" maxlength="40" aria-label="Faction name"></label>
+                <label class="field"><span>Short name</span><input id="f-short" maxlength="5" aria-label="Short name"></label>
+              </div>
+              <label class="field"><span>Description <em id="f-count"></em></span><textarea id="f-desc" maxlength="500" rows="3" aria-label="Description"></textarea></label>
+              <label class="field"><span>Starting system</span><select id="f-start" aria-label="Starting system" aria-describedby="f-start-note"></select></label>
+              <p id="f-start-note" class="hint">The first time you join a universe, your starting ship and your HQ are placed in this system. The HQ is where you research.</p>
+              <div class="field">
+                <span>Logo</span>
+                <div id="f-logos" class="logos" role="radiogroup" aria-label="Logo"></div>
+                <p id="f-logo-note" class="hint" hidden></p>
+              </div>
+              <div class="faction-save">
+                <button id="btn-faction" class="btn wide" type="submit" disabled>Save</button>
+                <p id="faction-status" class="status-line"></p>
+              </div>
+            </div>
+          </form>
+
+          <div id="page-account" class="page stack-col scroll" hidden>
+              <div class="panel">
+                <div class="panel-head"><h2>Your account</h2></div>
+                <div class="acct">
+                  <span id="acct-avatar" class="avatar lg"></span>
+                  <div>
+                    <div id="acct-name" class="acct-name"></div>
+                    <div id="acct-created" class="muted small"></div>
+                  </div>
+                </div>
+                <dl class="pv-facts">
+                  <dt>Signed in on this PC</dt><dd id="acct-remember"></dd>
+                  <dt>Saved sign-ins</dt><dd id="acct-saved"></dd>
+                  <dt>Server</dt><dd id="acct-server"></dd>
+                </dl>
+                <div class="row wrap">
+                  <button id="btn-forget-others" class="btn">Sign out on other PCs</button>
+                  <button id="btn-signout" class="btn ghost">Sign out</button>
+                </div>
+              </div>
+              <form id="pw-form" class="panel" autocomplete="off">
+                <div class="panel-head"><h2>Change password</h2></div>
+                <label class="field"><span>Current password</span><input id="pw-old" type="password" maxlength="128" aria-label="Current password"></label>
+                <div class="pair">
+                  <label class="field"><span>New password</span><input id="pw-new" type="password" maxlength="128" aria-label="New password"></label>
+                  <label class="field"><span>Repeat it</span><input id="pw-new2" type="password" maxlength="128" aria-label="Repeat the new password"></label>
+                </div>
+                <p class="hint">At least 8 characters. Every other PC has to sign in again afterwards.</p>
+                <button id="btn-pw" class="btn" type="submit">Change password</button>
+                <p id="pw-status" class="status-line"></p>
+              </form>
+              <div class="panel">
+                <div class="panel-head"><h2>This app</h2></div>
+                <dl class="pv-facts">
+                  <dt>Version</dt><dd id="acct-version"></dd>
+                  <dt>X4 install</dt><dd class="acct-game"><span id="acct-game"></span> <button class="btn small ghost choose-game" type="button">Change…</button></dd>
+                  <dt>Mod in X4</dt><dd id="acct-mod"></dd>
+                </dl>
+                <label class="check"><input id="opt-sound" type="checkbox"><span>A sound when someone mentions you in chat</span></label>
+              </div>
+          </div>
+          <div id="page-admin" class="page scroll" hidden>
+            <div id="adm-lock" class="adm-lock">
+              <div class="panel adm-lock-card">
+                <div class="adm-lock-icon" aria-hidden="true">★</div>
+                <h2>Admin tab</h2>
+                <p id="adm-lock-text">Enter your password to unlock the admin tools. They lock again after 15 minutes without use.</p>
+                <form id="adm-unlock" autocomplete="off">
+                  <input id="adm-password" type="password" placeholder="Your password" autocomplete="current-password" maxlength="128">
+                  <button class="btn primary" type="submit">Unlock</button>
+                </form>
+                <div id="adm-lock-status" class="status"></div>
+              </div>
+            </div>
+            <div id="adm-main" class="adm-main" hidden>
+              <div class="adm-head">
+                <div id="adm-tabs" class="tabs adm-tabs" role="tablist"></div>
+                <div class="spacer"></div>
+                <span id="adm-role" class="pill"></span>
+                <button id="adm-lockbtn" class="btn ghost small" type="button" title="Lock the admin tools now">Lock</button>
+              </div>
+              <div id="adm-body" class="adm-body"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="chat-col" class="chat-col">
+          <div id="lobby-top" class="lobby-top" hidden>
+            <div id="info-panel" class="panel info-panel scroll">
+              <div class="panel-head"><h2>Session info</h2><span id="link-state" class="pill" hidden></span><span id="x4-state" class="pill" hidden></span></div>
+              <div class="info-cols">
+                <dl id="info-session" class="pv-facts"></dl>
+                <dl id="info-universe" class="pv-facts"></dl>
+              </div>
+            </div>
+          </div>
+          <div class="panel chat grow">
+            <div class="chat-head">
+              <div id="chat-tabs" class="tabs"></div>
+              <button id="btn-sound" class="icon-btn" title="Sound for mentions" aria-label="Sound for mentions"></button>
+            </div>
+            <div id="chat-scroll" class="chat-scroll scroll">
+              <div id="chat-list" class="chat-list"></div>
+            </div>
+            <button id="chat-jump" class="jump" hidden>New messages ↓</button>
+            <form id="chat-form" class="chat-form" autocomplete="off">
+              <input id="chat-input" maxlength="300" placeholder="Message" aria-label="Chat message">
+              <span id="chat-count" class="counter" hidden></span>
+              <button class="btn primary" type="submit">Send</button>
+            </form>
+          </div>
+          <div class="panel players">
+            <div class="panel-head"><h2 id="players-title">Online</h2><span id="pilot-count" class="count">0</span></div>
+            <div id="pilot-list" class="list scroll"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="statusbar">
+      <span id="status">Not connected</span>
+      <span id="gamelog-status" hidden></span>
+      <span id="version"></span>
+    </footer>
+  </div>
+
+  <div id="update-banner" role="alert" hidden><b id="update-title"></b><span id="update-text"></span></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="dlg">
+    <form method="dialog" class="dlg-body">
+      <h3 id="dlg-title"></h3>
+      <p id="dlg-text"></p>
+      <input id="dlg-input" type="password" maxlength="32" aria-label="Password">
+      <div class="row end">
+        <button id="dlg-cancel" value="cancel" class="btn ghost">Cancel</button>
+        <button id="dlg-ok" value="ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="changelog.js"></script>
+  <script src="roadmap.js"></script>
+  <script src="looks.js"></script>
+  <script src="app.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

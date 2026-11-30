@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/aiscript[@name='lib.boost.relations']/interrupts/library/actions[@name='BoostRelations']/set_relation_boost" pos="before">
+    <set_value name="global.$X4O_BoostSeen" exact="[@global.$X4O_BoostSeen.{1} + 1, $_boostobject, $_boostfaction, @$_boostobject.owner, @$_boostobject.trueowner]" />
+    <do_if value="@global.$X4O_SlotFac.indexof.{$_boostfaction} gt 0 or @global.$X4O_SlotFac.indexof.{@$_boostobject.owner} gt 0 or @global.$X4O_SlotFac.indexof.{@$_boostobject.trueowner} gt 0">
+      <do_if value="not global.$X4O_BoostQ?">
+        <set_value name="global.$X4O_BoostQ" exact="[]" />
+      </do_if>
+      <append_to_list name="global.$X4O_BoostQ" exact="table[ $o = $_boostobject, $f = $_boostfaction, $x = @$_otherboostobject, $v = $_desiredrelation, $r = $_boostreason, $d = $_boostdelay, $dc = $_boostdecay, $s = $_boostsilent ]" />
+    </do_if>
+  </add>
+</diff>

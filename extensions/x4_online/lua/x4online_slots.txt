@@ -1,0 +1,44 @@
+if X4ONLINE_SLOTS_LOADED then return end
+X4ONLINE_SLOTS_LOADED = true
+
+local X = X4Online
+
+local function log(s) DebugError("[X4Online] slots: " .. s) end
+
+local function isHost()
+  return X.session and X.session.role == "host"
+end
+
+X.on("slots", function(body)
+  local uid, text = (body or ""):match("^(%x+)|(.*)$")
+  if not uid then
+    log("bad slot table message")
+    return
+  end
+  if not isHost() then
+    X.send("game|slots|refused|Table|" .. uid .. "|not the host")
+    return
+  end
+  AddUITriggeredEvent("X4Online_Slots", "Table", { uid = uid, table = text })
+end)
+
+X.on("clear", function(body)
+  local uid, slot = (body or ""):match("^(%x+)|(%d+)$")
+  slot = tonumber(slot)
+  if not uid or not slot then
+    log("bad clear message")
+    return
+  end
+  if not isHost() then
+    X.send("game|slots|refused|Clear|" .. uid .. "|not the host")
+    return
+  end
+  log("clearing slot " .. slot .. " of universe " .. uid)
+  AddUITriggeredEvent("X4Online_Slots", "Clear", { uid = uid, slot = slot })
+end)
+
+RegisterEvent("X4Online.SlotsAnswer", function(_, answer)
+  X.send("game|slots|" .. tostring(answer))
+end)
+
+log("loaded")

@@ -1,0 +1,28 @@
+if X4ONLINE_DETAILS_LOADED then return end
+X4ONLINE_DETAILS_LOADED = true
+
+local X = X4Online
+local D = { map = nil, last = nil, at = 0, stats = { asked = 0 } }
+X4OnlineDetails = D
+
+local function ask(id)
+  D.stats.asked = D.stats.asked + 1
+  AddUITriggeredEvent("X4Online_Details", "Ask", ConvertStringToLuaID(tostring(id)))
+end
+
+X.onFrame(function(t)
+  if not (X.session and X.session.role == "joiner") then D.last = nil return end
+  if not D.map then
+    for _, m in ipairs(Menus or {}) do
+      if m.name == "MapMenu" then D.map = m break end
+    end
+    if not D.map then return end
+  end
+  local m = D.map
+  local id = m.infoTableMode == "info" and m.infoSubmenuObject or nil
+  if not id or id == 0 then D.last = nil return end
+  if id ~= D.last or t - D.at >= 5 then
+    D.last, D.at = id, t
+    ask(id)
+  end
+end)

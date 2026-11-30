@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="//cue[@name='DiplomaticEvent_Duration']/actions[2]" pos="prepend">
+    <run_actions ref="md.X4Online_Rules.Host_Event" result="$x4oHostEvent">
+      <param name="t" value="this.namespace.time" />
+    </run_actions>
+    <do_if value="$x4oHostEvent">
+      <cancel_cue cue="this.namespace" />
+    </do_if>
+  </add>
+  <add sel="//cue[@name='Action20_FinalRewards']/actions/set_diplomacy_action_hidden[@action=&quot;'enable_factionlogic_hereticsend'&quot;]" pos="after">
+    <signal_cue_instantly cue="md.X4Online_Rules.Sector_Unlock" param="[$HereticsEndCluster, $HereticsEndSector]" />
+  </add>
+
+  <add sel="//cue[@name='Action2_FinalRewards']/actions/add_faction_relation" pos="before">
+    <run_actions ref="md.X4Online_Diplo.PvP_Act" result="$x4oPvP">
+      <param name="f" value="$Faction" />
+      <param name="k" value="'improve'" />
+      <param name="v" value="0.00256" />
+    </run_actions>
+  </add>
+  <replace sel="//cue[@name='Action2_FinalRewards']/actions/add_faction_relation">
+    <do_if value="not $x4oPvP">
+      <add_faction_relation faction="faction.player" otherfaction="$Faction" value="0.00256" reason="relationchangereason.missioncompleted" />
+    </do_if>
+  </replace>
+  <add sel="//cue[@name='Action3_FinalRewards']/actions/add_faction_relation" pos="before">
+    <run_actions ref="md.X4Online_Diplo.PvP_Act" result="$x4oPvP">
+      <param name="f" value="$Faction" />
+      <param name="k" value="'improve'" />
+      <param name="v" value="0.0064" />
+    </run_actions>
+  </add>
+  <replace sel="//cue[@name='Action3_FinalRewards']/actions/add_faction_relation">
+    <do_if value="not $x4oPvP">
+      <add_faction_relation faction="faction.player" otherfaction="$Faction" value="0.0064" reason="relationchangereason.missioncompleted" />
+    </do_if>
+  </replace>
+
+  <add sel="//cue[@name='Action4_FinalRewards']/actions/do_if/set_faction_relation" pos="before">
+    <run_actions ref="md.X4Online_Diplo.PvP_Act" result="$x4oPvP">
+      <param name="f" value="$Faction" />
+      <param name="k" value="'offer'" />
+    </run_actions>
+  </add>
+  <replace sel="//cue[@name='Action4_FinalRewards']/actions/do_if/set_faction_relation">
+    <do_if value="not $x4oPvP">
+      <set_faction_relation faction="$Faction" otherfaction="faction.player" value="$Faction.relation.dock.min + 0.001" reason="relationchangereason.missioncompleted" />
+    </do_if>
+  </replace>
+
+  <add sel="//cue[@name='Action8_FinalRewards']/actions/set_faction_relation" pos="before">
+    <run_actions ref="md.X4Online_Diplo.PvP_Act" result="$x4oPvP">
+      <param name="f" value="$Faction" />
+      <param name="k" value="'war'" />
+    </run_actions>
+  </add>
+  <replace sel="//cue[@name='Action8_FinalRewards']/actions/set_faction_relation">
+    <do_if value="not $x4oPvP">
+      <set_faction_relation faction="faction.player" otherfaction="$Faction" value="$Faction.relation.kill.min" reason="relationchangereason.missioncompleted" />
+    </do_if>
+  </replace>
+
+  <add sel="//library[@name='GetRelevantBlueprint']/actions" pos="prepend">
+    <run_actions ref="md.X4Online_Diplo.Steal_Pick" result="$x4oSteal">
+      <param name="f" value="$Faction" />
+      <param name="dest" value="$Destination" />
+      <param name="modules" value="$StationModules" />
+    </run_actions>
+    <do_if value="$x4oSteal.$player">
+      <return value="$x4oSteal.$ware" />
+    </do_if>
+  </add>
+
+  <add sel="//cue[@name='DiplomaticEvent_Started']/actions/set_faction_diplomacy_exclusion" pos="after">
+    <signal_cue_instantly cue="md.X4Online_Diplo.Event_Settings" param="[$Faction1, $Faction2, true]" />
+  </add>
+  <add sel="//cue[@name='DiplomaticEvent_Concluded']/actions">
+    <signal_cue_instantly cue="md.X4Online_Diplo.Event_Settings" param="[$Faction1, $Faction2, false]" />
+  </add>
+
+  <add sel="//cue[@name='Action6_AssignAgentToShip']/actions">
+    <run_actions ref="md.X4Online_Diplo.Op_Target_Key" result="$x4oKey">
+      <param name="o" value="$Destination" />
+    </run_actions>
+    <create_group groupname="$x4oFollowed" />
+  </add>
+  <replace sel="//cue[@name='Action6_DestinationDestroyed']/actions">
+    <actions>
+      <run_actions ref="md.X4Online_Diplo.Op_Lost" result="$x4oWait">
+        <param name="k" value="@$x4oKey" />
+        <param name="m" value="event.param2" />
+        <param name="o" value="event.object" />
+      </run_actions>
+      <do_if value="$x4oWait">
+        <set_value name="$x4oLostAt" exact="player.age" />
+      </do_if>
+      <do_else>
+        <set_value name="$Success" exact="false" />
+        <signal_cue cue="Action6_Completed" />
+      </do_else>
+    </actions>
+  </replace>
+  <add sel="//cue[@name='Action6_DestinationCheck']" pos="after">
+    <cue name="Action6_X4OFollow" checkinterval="2s">
+      <conditions>
+        <check_value value="$x4oLostAt?" />
+      </conditions>
+      <delay exact="2s" />
+      <actions>
+        <run_actions ref="md.X4Online_Diplo.Op_Find" result="$x4oNew">
+          <param name="k" value="@$x4oKey" />
+          <param name="since" value="$x4oLostAt" />
+        </run_actions>
+        <do_if value="$x4oNew">
+          <set_value name="$Destination" exact="$x4oNew" />
+          <do_if value="$RadarEnabled?">
+            <add_player_gravidar_access_request object="$Destination" />
+          </do_if>
+          <do_if value="Action6_CloneHandling.$Destination?">
+            <set_value name="Action6_CloneHandling.$Destination" exact="$x4oNew" />
+          </do_if>
+          <remove_value name="$x4oLostAt" />
+          <add_to_group groupname="$x4oFollowed" object="$x4oNew" />
+        </do_if>
+        <do_elseif value="player.age gt $x4oLostAt + global.$X4O_Rate.$opFollow">
+          <remove_value name="$x4oLostAt" />
+          <set_value name="$Success" exact="false" />
+          <signal_cue cue="Action6_Completed" />
+        </do_elseif>
+        <reset_cue cue="this" />
+      </actions>
+    </cue>
+    <cue name="Action6_X4OFollowLost" instantiate="true">
+      <conditions>
+        <event_object_destroyed group="$x4oFollowed" />
+        <check_value value="event.object == $Destination" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Diplo.Op_Lost" result="$x4oWait">
+          <param name="k" value="@$x4oKey" />
+          <param name="m" value="event.param2" />
+          <param name="o" value="event.object" />
+        </run_actions>
+        <do_if value="$x4oWait">
+          <set_value name="$x4oLostAt" exact="player.age" />
+        </do_if>
+        <do_else>
+          <set_value name="$Success" exact="false" />
+          <signal_cue cue="Action6_Completed" />
+        </do_else>
+      </actions>
+    </cue>
+  </add>
+
+  <add sel="//cue[@name='Action15_SpyOnShip']/actions">
+    <run_actions ref="md.X4Online_Diplo.Op_Target_Key" result="$x4oKey">
+      <param name="o" value="$Destination" />
+    </run_actions>
+    <create_group groupname="$x4oFollowed" />
+  </add>
+  <replace sel="//cue[@name='Action15_DestinationDestroyed']/actions">
+    <actions>
+      <run_actions ref="md.X4Online_Diplo.Op_Lost" result="$x4oWait">
+        <param name="k" value="@$x4oKey" />
+        <param name="m" value="event.param2" />
+        <param name="o" value="event.object" />
+      </run_actions>
+      <do_if value="$x4oWait">
+        <set_value name="$x4oLostAt" exact="player.age" />
+      </do_if>
+      <do_else>
+        <set_value name="$Success" exact="false" />
+        <signal_cue cue="Action15_Completed" />
+      </do_else>
+    </actions>
+  </replace>
+  <add sel="//cue[@name='Action15_DestinationCheck']" pos="after">
+    <cue name="Action15_X4OFollow" checkinterval="2s">
+      <conditions>
+        <check_value value="$x4oLostAt?" />
+      </conditions>
+      <delay exact="2s" />
+      <actions>
+        <run_actions ref="md.X4Online_Diplo.Op_Find" result="$x4oNew">
+          <param name="k" value="@$x4oKey" />
+          <param name="since" value="$x4oLostAt" />
+        </run_actions>
+        <do_if value="$x4oNew">
+          <set_value name="$Destination" exact="$x4oNew" />
+          <do_if value="$RadarEnabled?">
+            <add_player_gravidar_access_request object="$Destination" />
+          </do_if>
+          <do_if value="Action15_CloneHandling.$Destination?">
+            <set_value name="Action15_CloneHandling.$Destination" exact="$x4oNew" />
+          </do_if>
+          <remove_value name="$x4oLostAt" />
+          <add_to_group groupname="$x4oFollowed" object="$x4oNew" />
+        </do_if>
+        <do_elseif value="player.age gt $x4oLostAt + global.$X4O_Rate.$opFollow">
+          <remove_value name="$x4oLostAt" />
+          <set_value name="$Success" exact="false" />
+          <signal_cue cue="Action15_Completed" />
+        </do_elseif>
+        <reset_cue cue="this" />
+      </actions>
+    </cue>
+    <cue name="Action15_X4OFollowLost" instantiate="true">
+      <conditions>
+        <event_object_destroyed group="$x4oFollowed" />
+        <check_value value="event.object == $Destination" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Diplo.Op_Lost" result="$x4oWait">
+          <param name="k" value="@$x4oKey" />
+          <param name="m" value="event.param2" />
+          <param name="o" value="event.object" />
+        </run_actions>
+        <do_if value="$x4oWait">
+          <set_value name="$x4oLostAt" exact="player.age" />
+        </do_if>
+        <do_else>
+          <set_value name="$Success" exact="false" />
+          <signal_cue cue="Action15_Completed" />
+        </do_else>
+      </actions>
+    </cue>
+  </add>
+
+  <add sel="//library[@name='CostDeduction_DiplomaticAction']/actions" pos="prepend">
+    <run_actions ref="md.X4Online_DipKeep.Cost_Kept" result="$x4oPaid">
+      <param name="op" value="$Operation" />
+    </run_actions>
+    <do_if value="$x4oPaid">
+      <return />
+    </do_if>
+  </add>
+  <add sel="//library[@name='Success_Evaluation']/actions" pos="prepend">
+    <run_actions ref="md.X4Online_DipKeep.Roll_Kept" result="$x4oRoll">
+      <param name="agent" value="$Agent" />
+    </run_actions>
+    <do_if value="$x4oRoll">
+      <return value="$x4oRoll" />
+    </do_if>
+  </add>
+  <add sel="//library[@name='Success_Evaluation']/actions/return" pos="before">
+    <run_actions ref="md.X4Online_DipKeep.Roll_Seen">
+      <param name="agent" value="$Agent" />
+      <param name="l" value="[$Success, $BribeEffect, $AgentOutcome]" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action1_GatherInfluence']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action2_ImproveRelationsLow']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action3_ImproveRelationsMedium']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action4_CeasefireAgreement']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action5_AssignAgentToStation']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action6_AssignAgentToShip']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action7_NegotiateDiscount']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action8_NegotiateDiscount']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action9_BuildIntelligenceNetwork']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action10_StealBlueprintsShipyard']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action11_StealBlueprintsShipyard']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action12_StealBlueprintstationModule']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action13_StealBlueprintsEquipment']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action14_SpyOnStation']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action15_SpyOnShip']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action16_AcquireInventoryItem']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action17_InitiateDiplomaticInterference']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action18_EnableProtocolNull']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action19_DisableProtocolNull']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+  <add sel="//cue[@name='Action20_Factionlogic_HereticsEnd']/actions/set_value[@name='$ActionDuration']" pos="after">
+    <run_actions ref="md.X4Online_DipKeep.Op_Begin" result="$ActionDuration">
+      <param name="op" value="$Operation" />
+      <param name="cue" value="this" />
+      <param name="d" value="$ActionDuration" />
+    </run_actions>
+  </add>
+</diff>

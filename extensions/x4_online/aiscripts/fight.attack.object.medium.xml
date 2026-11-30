@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/interrupts[1]/handler[2]/conditions[1]/check_any[1]/check_all[1]/check_value[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[25]/do_if[1][@value='this.isplayerowned and this.sector']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and this.sector</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/wait[1]/interrupt[1]/conditions[1]/check_value[1][@value='this.assignedcontrolled.isplayerowned']/@value">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[7]/do_if[3][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[7]/do_if[4]/do_if[1]/do_if[1]/do_if[1]/do_if[3]/do_if[1][@value='not $drone.mayattack.{$dronetarget} and not this.assignedcontrolled.isplayerowned']/@value">not $drone.mayattack.{$dronetarget} and not (this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/wait[2]/interrupt[1]/conditions[1]/check_any[1]/check_all[2]/check_value[1][@value='this.assignedcontrolled.isplayerowned']/@value">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0)</replace>
+</diff>

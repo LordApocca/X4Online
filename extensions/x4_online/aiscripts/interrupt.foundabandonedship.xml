@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/conditions[1]/event_gravidar_has_scanned[1][@object=&quot;if (not @this.assignedcontrolled.isunit and not this.assignedcontrolled.isclass.ship_xs and this.isclass.npc and (this.isplayerowned or this.assignedcontrolled.signal.{'foundabandonedship'}.response.id != 'ignore')) then this.assignedcontrolled else null&quot;]/@object">if (not @this.assignedcontrolled.isunit and not this.assignedcontrolled.isclass.ship_xs and this.isclass.npc and ((this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or this.assignedcontrolled.signal.{'foundabandonedship'}.response.id != 'ignore')) then this.assignedcontrolled else null</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/conditions[1]/check_value[5][@value='this.isplayerowned or not global.$IgnoredAbandonedShips.indexof.{$abandonedship}']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or not global.$IgnoredAbandonedShips.indexof.{$abandonedship}</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/conditions[1]/check_any[1]/check_value[1][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/actions[1]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+</diff>

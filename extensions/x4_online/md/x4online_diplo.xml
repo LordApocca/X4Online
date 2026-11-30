@@ -1,0 +1,830 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Diplo" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$offers != datatype.table">
+          <set_value name="Globals.$offers" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$outOffers != datatype.table">
+          <set_value name="Globals.$outOffers" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$bpl != datatype.table">
+          <set_value name="Globals.$bpl" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$pvoSent != datatype.table">
+          <set_value name="Globals.$pvoSent" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$wasWar != datatype.table">
+          <set_value name="Globals.$wasWar" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$activeSet != datatype.list">
+          <set_value name="Globals.$activeSet" exact="[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$inUse != datatype.table">
+          <set_value name="Globals.$inUse" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$board?">
+          <set_value name="Globals.$board" exact="''" />
+        </do_if>
+        <do_if value="not Globals.$pvoAt?">
+          <set_value name="Globals.$pvoAt" exact="0s" />
+        </do_if>
+        <do_if value="typeof @Globals.$stats != datatype.table">
+          <set_value name="Globals.$stats" exact="table[ $acts = 0, $sent = 0, $clicks = 0, $notices = 0, $bpq = 0, $bplIn = 0, $steals = 0, $dfsOut = 0, $dfsIn = 0, $active = 0, $hq = 0, $hidden = 0, $follows = 0, $lost = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$offers" exact="table[]" />
+        <set_value name="Globals.$outOffers" exact="table[]" />
+        <set_value name="Globals.$bpl" exact="table[]" />
+        <set_value name="Globals.$pvoSent" exact="table[]" />
+        <set_value name="Globals.$wasWar" exact="table[]" />
+        <set_value name="Globals.$board" exact="''" />
+        <set_value name="Globals.$pvoAt" exact="0s" />
+      </actions>
+    </cue>
+
+    <library name="Other_Slot" purpose="run_actions">
+      <params>
+        <param name="f" />
+      </params>
+      <actions>
+        <set_value name="$role" exact="@md.X4Online.Globals.$role" />
+        <do_if value="($role != 'host' and $role != 'joiner') or not $f or $f == faction.player or global.$X4O_SlotFac.indexof.{$f} == 0">
+          <return value="0" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$s">
+          <param name="f" value="$f" />
+        </run_actions>
+        <return value="if $s gt 0 then $s else 0" />
+      </actions>
+    </library>
+
+    <library name="Slot_In_Use" purpose="run_actions">
+      <params>
+        <param name="s" />
+        <param name="f" />
+      </params>
+      <actions>
+        <do_if value="$s le 0 or not $f">
+          <return value="false" />
+        </do_if>
+        <run_actions ref="md.X4Online_Sync.Slot_Present" result="$p">
+          <param name="s" value="$s" />
+        </run_actions>
+        <do_if value="$p or @md.X4Online_Join.Globals.$hqOf.{'$' + $s}.exists">
+          <return value="true" />
+        </do_if>
+        <find_station name="$st" owner="$f" space="player.galaxy" />
+        <do_if value="@$st.exists">
+          <return value="true" />
+        </do_if>
+        <find_ship name="$sh" owner="$f" space="player.galaxy" />
+        <return value="@$sh.exists" />
+      </actions>
+    </library>
+
+    <library name="Make_Targetable" purpose="run_actions">
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$role" exact="@md.X4Online.Globals.$role" />
+        <set_value name="$on" exact="$role == 'host' or ($role == 'joiner' and @md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot)" />
+        <set_value name="$n" exact="0" />
+        <set_value name="$use" exact="table[]" />
+        <do_for_each name="$f" in="global.$X4O_SlotFac">
+          <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$fs">
+            <param name="f" value="$f" />
+          </run_actions>
+          <set_value name="$used" exact="false" />
+          <do_if value="$on">
+            <run_actions ref="Slot_In_Use" result="$used">
+              <param name="s" value="$fs" />
+              <param name="f" value="$f" />
+            </run_actions>
+          </do_if>
+          <do_if value="$used">
+            <set_value name="$use.{'$' + $fs}" exact="true" />
+          </do_if>
+          <do_if value="$on and not $used">
+            <do_if value="Globals.$activeSet.indexof.{$f} gt 0">
+              <do_if value="$f.isdiplomacyactive">
+                <set_faction_diplomacy_active faction="$f" active="false" />
+              </do_if>
+              <remove_from_list name="Globals.$activeSet" exact="$f" />
+              <debug_text text="'[X4Online] diplomacy: %s (slot %s) is no slot in use: diplomacy-inactive here again'.[$f.id, $fs]" filter="general" />
+            </do_if>
+            <do_if value="$f.knowntoplayer">
+              <set_faction_known faction="$f" known="false" />
+              <set_value name="Globals.$stats.$hidden" exact="@Globals.$stats.$hidden + 1" />
+            </do_if>
+          </do_if>
+          <do_elseif value="$on">
+            <do_if value="not $f.knowntoplayer">
+              <set_faction_known faction="$f" known="true" />
+            </do_if>
+            <do_if value="not $f.isdiplomacyactive">
+              <set_faction_diplomacy_active faction="$f" active="true" />
+              <do_if value="Globals.$activeSet.indexof.{$f} == 0">
+                <append_to_list name="Globals.$activeSet" exact="$f" />
+              </do_if>
+              <set_value name="Globals.$stats.$active" operation="add" />
+              <set_value name="$n" operation="add" />
+            </do_if>
+            <do_if value="not @$f.headquarters">
+              <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$s">
+                <param name="f" value="$f" />
+              </run_actions>
+              <set_value name="$st" exact="if $s gt 0 then @md.X4Online_Join.Globals.$hqOf.{'$' + $s} else null" />
+              <do_if value="@$st.isoperational and $st.owner == $f and not $st.isfactionheadquarters">
+                <set_faction_headquarters faction="$f" station="$st" />
+                <set_value name="Globals.$stats.$hq" operation="add" />
+                <debug_text text="'[X4Online] diplomacy: %s (slot %s) gets its HQ %s (%s) here, for the agents aimed at an HQ'.[$f.id, $s, $st.knownname, $st.idcode]" filter="general" />
+              </do_if>
+            </do_if>
+          </do_elseif>
+          <do_elseif value="$role == 'none' and Globals.$activeSet.indexof.{$f} gt 0">
+            <do_if value="$f.isdiplomacyactive">
+              <set_faction_diplomacy_active faction="$f" active="false" />
+            </do_if>
+            <remove_from_list name="Globals.$activeSet" exact="$f" />
+          </do_elseif>
+        </do_for_each>
+        <set_value name="Globals.$inUse" exact="$use" />
+        <do_if value="$n gt 0">
+          <debug_text text="'[X4Online] diplomacy: %s other player faction(s) made diplomacy-active here (agents may target them)'.[$n]" filter="general" />
+        </do_if>
+        <return value="$n" />
+      </actions>
+    </library>
+
+    <cue name="Targetable_Tick" instantiate="true" checkinterval="30s">
+      <conditions>
+        <check_value value="global.$X4O_SlotFac?" />
+      </conditions>
+      <actions>
+        <run_actions ref="Make_Targetable" />
+      </actions>
+    </cue>
+
+    <library name="PvP_Act" purpose="run_actions">
+      <params>
+        <param name="f" />
+        <param name="k" />
+        <param name="v" default="null" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Other_Slot" result="$s">
+          <param name="f" value="$f" />
+        </run_actions>
+        <do_if value="$s == 0 or ['war', 'offer', 'accept', 'improve'].indexof.{$k} == 0">
+          <return value="false" />
+        </do_if>
+        <set_value name="Globals.$stats.$acts" operation="add" />
+        <do_if value="md.X4Online.Globals.$role == 'host'">
+          <run_actions ref="md.X4Online_Rules.PvP_Apply" result="$r">
+            <param name="by" value="faction.player" />
+            <param name="on" value="$f" />
+            <param name="k" value="$k" />
+            <param name="v" value="$v" />
+          </run_actions>
+          <debug_text text="'[X4Online] between players: this player (slot %s) %s slot %s: %s'.[md.X4Online.Globals.$slot, $k, $s, $r]" filter="general" />
+        </do_if>
+        <do_else>
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $h, $channel = 'pvp', $data = table[ $k = $k, $to = $s, $v = $v ] ]" />
+          <set_value name="Globals.$stats.$sent" operation="add" />
+          <debug_text text="'[X4Online] between players: %s on slot %s (%s) sent to the host'.[$k, $s, $f.id]" filter="general" />
+        </do_else>
+        <signal_cue_instantly cue="Board_Now" />
+        <return value="true" />
+      </actions>
+    </library>
+
+    <cue name="Menu_Click" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_PvP'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$k" exact="'%s'.[event.param2]" />
+        <set_value name="$f" exact="if typeof event.param3 == datatype.string and event.param3 != '' then @faction.{event.param3} else null" />
+        <set_value name="Globals.$stats.$clicks" operation="add" />
+        <run_actions ref="PvP_Act" result="$done">
+          <param name="f" value="$f" />
+          <param name="k" value="$k" />
+        </run_actions>
+        <do_if value="$done and $k == 'offer'">
+          <show_notification text="'%s\n%s'.[{20235,10401}, $f.knownname]" />
+        </do_if>
+        <debug_text text="'[X4Online] diplomacy: menu %s on %s: %s'.[$k, event.param3, if $done then 'done' else 'not another player']" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Offers_Tick" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Offers_Send" />
+      </actions>
+    </cue>
+
+    <cue name="Offers_Now" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Offers_Send" />
+      </actions>
+    </cue>
+
+    <library name="Offers_Send" purpose="run_actions">
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$peace" exact="if typeof @md.X4Online_Rules.Globals.$peace == datatype.table then md.X4Online_Rules.Globals.$peace else table[]" />
+        <set_value name="$all" exact="player.age ge Globals.$pvoAt + global.$X4O_Rate.$pvrFull" />
+        <do_if value="$all">
+          <set_value name="Globals.$pvoAt" exact="player.age" />
+        </do_if>
+        <set_value name="$me" exact="md.X4Online.Globals.$slot" />
+        <do_for_each name="$t" in="global.$X4O_Slots">
+          <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$ft">
+            <param name="slot" value="$t" />
+          </run_actions>
+          <do_if value="$ft">
+            <set_value name="$from" exact="[]" />
+            <set_value name="$to" exact="[]" />
+            <do_for_each name="$b" in="global.$X4O_Slots">
+              <do_if value="$b != $t">
+                <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$fb">
+                  <param name="slot" value="$b" />
+                </run_actions>
+                <do_if value="$fb">
+                  <do_if value="$peace.{'$' + $fb.id + '|' + $ft.id}?">
+                    <append_to_list name="$from" exact="$b" />
+                  </do_if>
+                  <do_if value="$peace.{'$' + $ft.id + '|' + $fb.id}?">
+                    <append_to_list name="$to" exact="$b" />
+                  </do_if>
+                </do_if>
+              </do_if>
+            </do_for_each>
+            <set_value name="$txt" exact="'%s|%s'.[$from, $to]" />
+            <do_if value="$all or @Globals.$pvoSent.{'$' + $t} != $txt">
+              <set_value name="Globals.$pvoSent.{'$' + $t}" exact="$txt" />
+              <do_if value="$t == $me">
+                <run_actions ref="Peace_In">
+                  <param name="from" value="$from" />
+                  <param name="to" value="$to" />
+                </run_actions>
+              </do_if>
+              <do_else>
+                <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $t, $channel = 'pvo', $data = table[ $f = $from, $t = $to, $n = $from.count, $m = $to.count ] ]" />
+              </do_else>
+            </do_if>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </library>
+
+    <cue name="On_Pvo" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'pvo' and @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+        <do_if value="event.param.$from == $h">
+          <run_actions ref="Peace_In">
+            <param name="from" value="if typeof @event.param.$data.$f == datatype.list then event.param.$data.$f else []" />
+            <param name="to" value="if typeof @event.param.$data.$t == datatype.list then event.param.$data.$t else []" />
+          </run_actions>
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Peace_In" purpose="run_actions">
+      <params>
+        <param name="from" />
+        <param name="to" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$offers" exact="table[]" />
+        <do_for_each name="$s" in="$from">
+          <set_value name="$sl" exact="($s)i" />
+          <set_value name="$offers.{'$' + $sl}" exact="if Globals.$offers.{'$' + $sl}? then Globals.$offers.{'$' + $sl} else player.age" />
+          <do_if value="not Globals.$offers.{'$' + $sl}?">
+            <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+              <param name="slot" value="$sl" />
+            </run_actions>
+            <set_value name="$name" exact="if $f then $f.knownname else 'Another player'" />
+            <set_value name="$text" exact="'%s offers peace. Accept it in the Diplomacy menu, in the details of %s.'.[$name, $name]" />
+            <show_notification text="'%s\n%s'.[{20235,10401}, $text]" />
+            <write_to_logbook category="diplomacy" title="{20235,10401}" text="$text" />
+            <set_value name="Globals.$stats.$notices" operation="add" />
+            <debug_text text="'[X4Online] diplomacy: slot %s offers this player peace (notified)'.[$sl]" filter="general" />
+          </do_if>
+        </do_for_each>
+        <set_value name="Globals.$offers" exact="$offers" />
+        <set_value name="$out" exact="table[]" />
+        <do_for_each name="$s" in="$to">
+          <set_value name="$out.{'$' + ($s)i}" exact="player.age" />
+        </do_for_each>
+        <set_value name="Globals.$outOffers" exact="$out" />
+        <signal_cue_instantly cue="Board_Now" />
+      </actions>
+    </library>
+
+    <cue name="Board_Tick" instantiate="true" checkinterval="3s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Board_Write" />
+      </actions>
+    </cue>
+
+    <cue name="Board_Now" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <run_actions ref="Board_Write" />
+      </actions>
+    </cue>
+
+    <library name="Board_Write" purpose="run_actions">
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$me" exact="@md.X4Online.Globals.$slot" />
+        <set_value name="$list" exact="[]" />
+        <set_value name="$txt" exact="''" />
+        <do_for_each name="$s" in="global.$X4O_Slots">
+          <do_if value="$s != $me">
+            <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+              <param name="slot" value="$s" />
+            </run_actions>
+            <do_if value="$f and $f != faction.player and Globals.$inUse.{'$' + $s}?">
+              <set_value name="$rel" exact="[faction.player.relationto.{$f}, $f.relationto.{faction.player}].min" />
+              <set_value name="$war" exact="$rel lt 0" />
+              <set_value name="$key" exact="'$' + $s" />
+              <do_if value="Globals.$wasWar.{$key}? and Globals.$wasWar.{$key} != $war">
+                <do_if value="$war">
+                  <show_notification text="'%s\n%s'.[{20235,10801}, $f.knownname]" />
+                  <write_to_logbook category="diplomacy" title="{20235,10801}" text="'%s and you are at war now.'.[$f.knownname]" />
+                </do_if>
+                <do_else>
+                  <show_notification text="'%s\n%s'.[{20235,10401}, $f.knownname]" />
+                  <write_to_logbook category="diplomacy" title="{20235,10401}" text="'%s and you are at peace now.'.[$f.knownname]" />
+                </do_else>
+              </do_if>
+              <set_value name="Globals.$wasWar.{$key}" exact="$war" />
+              <set_value name="$from" exact="Globals.$offers.{$key}? and $war" />
+              <set_value name="$out" exact="Globals.$outOffers.{$key}? and $war" />
+              <append_to_list name="$list" exact="table[ $f = $f.id, $s = $s, $war = (if $war then 1 else 0), $from = (if $from then 1 else 0), $out = (if $out then 1 else 0) ]" />
+              <set_value name="$txt" exact="$txt + '%s:%s:%s:%s:%s;'.[$f.id, $s, $war, $from, $out]" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <do_if value="$txt != Globals.$board">
+          <set_value name="Globals.$board" exact="$txt" />
+          <set_value name="player.entity.$x4o_pvp" exact="$list" />
+          <raise_lua_event name="'X4Online.PvpBoard'" param="$txt" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Steal_Watch" instantiate="true">
+      <conditions>
+        <event_diplomacy_action_operation_started />
+        <check_value value="['steal_blueprint_ship_lxl', 'steal_blueprint_ship_sm', 'steal_blueprint_module', 'steal_blueprint_equipment'].indexof.{@event.param.action.id} gt 0" />
+      </conditions>
+      <actions>
+        <set_value name="$st" exact="@event.param.action.$station" />
+        <run_actions ref="Other_Slot" result="$s">
+          <param name="f" value="@$st.owner" />
+        </run_actions>
+        <do_if value="$s gt 0">
+          <run_actions ref="Steal_Ask">
+            <param name="s" value="$s" />
+          </run_actions>
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Steal_Ask" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="md.X4Online.Globals.$role == 'host'">
+          <run_actions ref="Bp_List_Of" result="$l">
+            <param name="s" value="$s" />
+          </run_actions>
+          <set_value name="Globals.$bpl.{'$' + $s}" exact="table[ $l = $l, $at = player.age ]" />
+        </do_if>
+        <do_else>
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $h, $channel = 'bpq', $data = table[ $s = $s ] ]" />
+          <set_value name="Globals.$stats.$bpq" operation="add" />
+          <debug_text text="'[X4Online] diplomacy: slot %s blueprints asked of the host (an agent steals from that player)'.[$s]" filter="general" />
+        </do_else>
+      </actions>
+    </library>
+
+    <library name="Bp_Have" purpose="run_actions">
+      <actions>
+        <set_value name="$l" exact="[]" />
+        <set_value name="$seen" exact="table[]" />
+        <get_ware_definition result="$mods" tags="tag.module" />
+        <get_ware_definition result="$ships" flags="ship" />
+        <get_ware_definition result="$equip" flags="equipment" />
+        <do_for_each name="$set" in="[$mods, $ships, $equip]">
+          <do_for_each name="$w" in="$set">
+            <do_if value="not $seen.{$w}? and player.blueprints.{$w}.any.exists">
+              <set_value name="$seen.{$w}" exact="1" />
+              <append_to_list name="$l" exact="$w.id" />
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="Bp_List_Of" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <do_if value="$s == md.X4Online.Globals.$slot">
+          <run_actions ref="Bp_Have" result="$l" />
+          <return value="$l" />
+        </do_if>
+        <set_value name="$r" exact="@md.X4Online_Join.Globals.$prog.{'$' + $s}" />
+        <return value="if typeof @$r.$bp == datatype.list then $r.$bp.clone else []" />
+      </actions>
+    </library>
+
+    <cue name="On_Bpq" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'bpq' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$s" exact="if typeof @event.param.$data.$s == datatype.string then 0 else (@event.param.$data.$s)i" />
+        <run_actions ref="Bp_List_Of" result="$l">
+          <param name="s" value="$s" />
+        </run_actions>
+        <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = event.param.$from, $channel = 'bpl', $data = table[ $s = $s, $l = $l, $n = $l.count ] ]" />
+        <debug_text text="'[X4Online] diplomacy: slot %s asked for slot %s blueprints: %s sent'.[event.param.$from, $s, $l.count]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="On_Bpl" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'bpl' and @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+        <do_if value="event.param.$from == $h">
+          <run_actions ref="Ensure" />
+          <set_value name="$s" exact="(@event.param.$data.$s)i" />
+          <set_value name="$l" exact="if typeof @event.param.$data.$l == datatype.list then event.param.$data.$l else []" />
+          <set_value name="Globals.$bpl.{'$' + $s}" exact="table[ $l = $l, $at = player.age ]" />
+          <set_value name="Globals.$stats.$bplIn" operation="add" />
+          <debug_text text="'[X4Online] diplomacy: the host sent slot %s blueprints: %s'.[$s, $l.count]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Steal_Pick" purpose="run_actions">
+      <params>
+        <param name="f" />
+        <param name="dest" default="null" />
+        <param name="modules" default="false" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="Other_Slot" result="$s">
+          <param name="f" value="$f" />
+        </run_actions>
+        <do_if value="$s == 0">
+          <return value="table[ $player = false ]" />
+        </do_if>
+        <set_value name="$l" exact="null" />
+        <do_if value="md.X4Online.Globals.$role == 'host'">
+          <run_actions ref="Bp_List_Of" result="$l">
+            <param name="s" value="$s" />
+          </run_actions>
+        </do_if>
+        <do_elseif value="Globals.$bpl.{'$' + $s}?">
+          <set_value name="$l" exact="Globals.$bpl.{'$' + $s}.$l" />
+          <do_if value="player.age gt Globals.$bpl.{'$' + $s}.$at + global.$X4O_Rate.$bpListKeep">
+            <run_actions ref="Steal_Ask">
+              <param name="s" value="$s" />
+            </run_actions>
+          </do_if>
+        </do_elseif>
+        <do_if value="typeof $l != datatype.list">
+          <run_actions ref="Steal_Ask">
+            <param name="s" value="$s" />
+          </run_actions>
+          <debug_text text="'[X4Online] diplomacy: no blueprint list of slot %s yet: nothing stolen (the game refunds)'.[$s]" filter="general" />
+          <return value="table[ $player = true, $ware = null, $n = 0, $of = 0 ]" />
+        </do_if>
+        <set_value name="$cands" exact="[]" />
+        <do_for_each name="$id" in="$l">
+          <set_value name="$w" exact="if typeof $id == datatype.string then @ware.{$id} else null" />
+          <do_if value="$w and not player.blueprints.{$w}.any.exists and not $w.hastag.hiddenwithoutlicence and not $w.hastag.nodiplomacyblueprint and @md.Diplomacy.Start.$Diplomacy_StoryBlueprint_Blacklist.indexof.{$w} == 0">
+            <set_value name="$fit" exact="true" />
+            <do_if value="$modules">
+              <set_value name="$fit" exact="$w.hastag.module" />
+            </do_if>
+            <do_elseif value="@$dest.isshipyard">
+              <set_value name="$fit" exact="$w.hastag.ship and (@$w.objectmacro.isclass.ship_l or @$w.objectmacro.isclass.ship_xl)" />
+            </do_elseif>
+            <do_elseif value="@$dest.iswharf">
+              <set_value name="$fit" exact="$w.hastag.ship and (@$w.objectmacro.isclass.ship_s or @$w.objectmacro.isclass.ship_m)" />
+            </do_elseif>
+            <do_elseif value="@$dest.isequipmentdock">
+              <set_value name="$fit" exact="$w.hastag.equipment and not $w.hastag.module and not $w.hastag.ship" />
+            </do_elseif>
+            <do_if value="$fit">
+              <append_to_list name="$cands" exact="$w" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <set_value name="$ware" exact="if $cands.count gt 0 then $cands.random else null" />
+        <set_value name="Globals.$stats.$steals" operation="add" />
+        <debug_text text="'[X4Online] diplomacy: an agent steals from slot %s: %s of its %s blueprints fit, took %s'.[$s, $cands.count, $l.count, if $ware then $ware.id else 'none']" filter="general" />
+        <return value="table[ $player = true, $ware = $ware, $n = $cands.count, $of = $l.count ]" />
+      </actions>
+    </library>
+
+    <library name="Op_Target_Key" purpose="run_actions">
+      <params>
+        <param name="o" />
+      </params>
+      <actions>
+        <set_value name="$role" exact="@md.X4Online.Globals.$role" />
+        <do_if value="($role != 'host' and $role != 'joiner') or not @$o.isoperational or not $o.isclass.ship">
+          <return value="null" />
+        </do_if>
+        <set_value name="$pup" exact="md.X4Online_Puppets.Globals.$gidOf? and md.X4Online_Puppets.Globals.$gidOf.{$o}?" />
+        <set_value name="$theirs" exact="$o.owner != faction.player and global.$X4O_SlotFac.indexof.{$o.owner} gt 0" />
+        <do_if value="not $pup and not $theirs">
+          <return value="null" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Ref_Key" result="$k">
+          <param name="c" value="$o" />
+        </run_actions>
+        <return value="if $k and $k != '' then $k else null" />
+      </actions>
+    </library>
+
+    <library name="Op_Lost" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="m" />
+        <param name="o" default="null" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$role" exact="@md.X4Online.Globals.$role" />
+        <set_value name="$wait" exact="($role == 'host' or $role == 'joiner') and typeof $k == datatype.string and $k != '' and $m == killmethod.removed" />
+        <do_if value="$wait">
+          <set_value name="Globals.$stats.$lost" exact="@Globals.$stats.$lost + 1" />
+          <debug_text text="'[X4Online] diplomacy: the object an operation aims at (%s) was removed by this mod: the operation waits for the ship shown next'.[$k]" filter="general" />
+        </do_if>
+        <return value="$wait" />
+      </actions>
+    </library>
+
+    <library name="Op_Find" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="since" default="0s" />
+      </params>
+      <actions>
+        <do_if value="typeof $k != datatype.string or $k == ''">
+          <return value="null" />
+        </do_if>
+        <set_value name="$pk" exact="@md.X4Online_Puppets.Globals.$byKey.{'$' + $k}" />
+        <set_value name="$x" exact="if $pk then @md.X4Online_Puppets.Globals.$puppets.{$pk}.$ship else null" />
+        <do_if value="not @$x.isoperational and player.age ge $since + global.$X4O_Rate.$opFollowPuppet">
+          <run_actions ref="md.X4Online_Docking.Find_Shown" result="$x">
+            <param name="k" value="$k" />
+          </run_actions>
+        </do_if>
+        <do_if value="@$x.isoperational">
+          <set_value name="Globals.$stats.$follows" exact="@Globals.$stats.$follows + 1" />
+          <debug_text text="'[X4Online] diplomacy: an operation follows ship %s to its object shown now, %s (%s)'.[$k, $x.knownname, $x.idcode]" filter="general" />
+          <return value="$x" />
+        </do_if>
+        <return value="null" />
+      </actions>
+    </library>
+
+    <library name="Police_Out" purpose="run_actions">
+      <actions>
+        <run_actions ref="md.X4Online_World.Npc_Factions" result="$facs" />
+        <set_value name="$l" exact="[]" />
+        <do_for_each name="$o" in="$facs">
+          <append_to_list name="$l" exact="[$o.id, if @$o.policefaction then $o.policefaction.id else '']" />
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="Police_In" purpose="run_actions">
+      <params>
+        <param name="l" />
+        <param name="from" />
+      </params>
+      <actions>
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$e" in="if typeof $l == datatype.list then $l else []">
+          <do_if value="typeof $e == datatype.list and $e.count == 2 and $e.{2} == ''">
+            <run_actions ref="md.X4Online_Authority.Fac_In" result="$o">
+              <param name="id" value="$e.{1}" />
+              <param name="from" value="$from" />
+            </run_actions>
+            <do_if value="@$o.policefaction and not $o.ispolice">
+              <set_faction_police faction="$o" />
+              <set_value name="$n" operation="add" />
+              <debug_text text="'[X4Online] diplomacy: %s has no police faction, as on the host (now %s)'.[$o.id, @$o.policefaction.id]" filter="general" />
+            </do_if>
+          </do_if>
+          <do_elseif value="typeof $e == datatype.list and $e.count == 2">
+            <run_actions ref="md.X4Online_Authority.Fac_In" result="$o">
+              <param name="id" value="$e.{1}" />
+              <param name="from" value="$from" />
+            </run_actions>
+            <run_actions ref="md.X4Online_Authority.Fac_In" result="$p">
+              <param name="id" value="$e.{2}" />
+              <param name="from" value="$from" />
+            </run_actions>
+            <do_if value="$o and $p and $o.policefaction != $p">
+              <set_faction_police faction="$o" policefaction="$p" />
+              <set_value name="$n" operation="add" />
+              <debug_text text="'[X4Online] diplomacy: %s police faction %s from the host'.[$o.id, $p.id]" filter="general" />
+            </do_if>
+          </do_elseif>
+        </do_for_each>
+        <return value="$n" />
+      </actions>
+    </library>
+
+    <library name="Excl_Factions" purpose="run_actions">
+      <actions>
+        <run_actions ref="md.X4Online_World.Npc_Factions" result="$facs" />
+        <set_value name="$l" exact="[]" />
+        <do_for_each name="$o" in="$facs">
+          <do_if value="$o.isdiplomacyactive">
+            <append_to_list name="$l" exact="$o" />
+          </do_if>
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="Excl_Out" purpose="run_actions">
+      <actions>
+        <run_actions ref="Excl_Factions" result="$facs" />
+        <set_value name="$l" exact="[]" />
+        <do_for_each name="$a" in="$facs" counter="$i">
+          <do_for_each name="$b" in="$facs" counter="$j">
+            <do_if value="$j gt $i and $a.isdiplomacyexcluded.{$b}">
+              <append_to_list name="$l" exact="[$a.id, $b.id]" />
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="Excl_In" purpose="run_actions">
+      <params>
+        <param name="l" />
+        <param name="from" />
+      </params>
+      <actions>
+        <set_value name="$want" exact="table[]" />
+        <do_for_each name="$e" in="if typeof $l == datatype.list then $l else []">
+          <do_if value="typeof $e == datatype.list and $e.count == 2">
+            <set_value name="$want.{'$' + $e.{1} + '|' + $e.{2}}" exact="1" />
+            <set_value name="$want.{'$' + $e.{2} + '|' + $e.{1}}" exact="1" />
+          </do_if>
+        </do_for_each>
+        <run_actions ref="Excl_Factions" result="$facs" />
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$a" in="$facs" counter="$i">
+          <do_for_each name="$b" in="$facs" counter="$j">
+            <do_if value="$j gt $i">
+              <set_value name="$ex" exact="$a.isdiplomacyexcluded.{$b}" />
+              <set_value name="$w" exact="$want.{'$' + $a.id + '|' + $b.id}?" />
+              <do_if value="$w and not $ex">
+                <set_faction_diplomacy_exclusion faction="$a" otherfaction="$b" flags="base_1" />
+                <set_value name="$n" operation="add" />
+              </do_if>
+              <do_elseif value="$ex and not $w">
+                <clear_faction_diplomacy_exclusion faction="$a" otherfaction="$b" flags="base_1" />
+                <set_value name="$n" operation="add" />
+              </do_elseif>
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <do_if value="$n gt 0">
+          <debug_text text="'[X4Online] diplomacy: %s pair exclusion(s) put right from the host'.[$n]" filter="general" />
+        </do_if>
+        <return value="$n" />
+      </actions>
+    </library>
+
+    <cue name="Event_Settings" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <do_if value="@md.X4Online.Globals.$role == 'joiner' and @event.param.{1} and @event.param.{2}">
+          <run_actions ref="Ensure" />
+          <set_value name="$a" exact="event.param.{1}" />
+          <set_value name="$b" exact="event.param.{2}" />
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$h" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $h, $channel = 'dfs', $data = table[ $a = $a.id, $b = $b.id, $pa = (if @$a.policefaction then $a.policefaction.id else ''), $pb = (if @$b.policefaction then $b.policefaction.id else ''), $x = (if @event.param.{3} then 1 else 0) ] ]" />
+          <set_value name="Globals.$stats.$dfsOut" operation="add" />
+          <set_value name="Globals.$dfsAt" exact="player.age" />
+          <debug_text text="'[X4Online] diplomacy: the event of %s and %s %s here: its settings sent to the host'.[$a.id, $b.id, if @event.param.{3} then 'started' else 'ended']" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Dfs" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'dfs' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$d" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Authority.Fac_In" result="$a">
+          <param name="id" value="@$d.$a" />
+          <param name="from" value="event.param.$from" />
+        </run_actions>
+        <run_actions ref="md.X4Online_Authority.Fac_In" result="$b">
+          <param name="id" value="@$d.$b" />
+          <param name="from" value="event.param.$from" />
+        </run_actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$pa" >
+          <param name="f" value="$a" />
+        </run_actions>
+        <run_actions ref="md.X4Online_Rules.Is_Player_Faction" result="$pb" >
+          <param name="f" value="$b" />
+        </run_actions>
+        <do_if value="$a and $b and $a != $b and not $pa and not $pb">
+          <do_for_each name="$e" in="[[$a, @$d.$pa], [$b, @$d.$pb]]">
+            <do_if value="typeof $e.{2} == datatype.string and $e.{2} != ''">
+              <run_actions ref="md.X4Online_Authority.Fac_In" result="$p">
+                <param name="id" value="$e.{2}" />
+                <param name="from" value="event.param.$from" />
+              </run_actions>
+              <do_if value="$p and $e.{1}.policefaction != $p">
+                <set_faction_police faction="$e.{1}" policefaction="$p" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+          <do_if value="@$d.$x == 1 and not $a.isdiplomacyexcluded.{$b}">
+            <set_faction_diplomacy_exclusion faction="$a" otherfaction="$b" flags="base_1" />
+          </do_if>
+          <do_elseif value="@$d.$x == 0">
+            <clear_faction_diplomacy_exclusion faction="$a" otherfaction="$b" flags="base_1" />
+          </do_elseif>
+          <set_value name="Globals.$stats.$dfsIn" operation="add" />
+          <debug_text text="'[X4Online] diplomacy: slot %s event settings of %s and %s: police %s and %s, excluded %s; applied here'.[event.param.$from, $a.id, $b.id, @$a.policefaction.id, @$b.policefaction.id, $a.isdiplomacyexcluded.{$b}]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

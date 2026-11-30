@@ -1,0 +1,137 @@
+if X4ONLINE_MENU_LOADED then return end
+X4ONLINE_MENU_LOADED = true
+
+local X = X4Online
+local M = { menu = nil, stats = { shown = 0, skipped = 0 }, diplo = nil, pvp = { clicks = 0, drawn = 0, refreshed = 0, last = "" } }
+X4OnlineMenu = M
+
+local function inSession()
+  return X.session and X.session.role and X.session.role ~= "none"
+end
+
+local function wrap(menu)
+  local show = menu.onShowMenu
+  menu.onShowMenu = function(...)
+    M.stats.shown = M.stats.shown + 1
+    if not inSession() then return show(...) end
+    local pause = Pause
+    Pause = function() M.stats.skipped = M.stats.skipped + 1 end
+    local ok, e = pcall(show, ...)
+    Pause = pause
+    menu.paused = nil
+    if not ok then error(e, 0) end
+  end
+  M.menu = menu
+  DebugError("[X4Online] menu: the options menu doesn't pause during a session")
+end
+
+function M.pvpEntry(fid)
+  if not fid then return nil end
+  local ok, l = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pvp")
+  if not ok or type(l) ~= "table" then return nil end
+  for _, e in ipairs(l) do
+    if type(e) == "table" and tostring(e["$f"] or e.f or "") == tostring(fid) then return e end
+  end
+  return nil
+end
+
+local function flag(e, k)
+  return (tonumber(e["$" .. k] or e[k]) or 0) ~= 0
+end
+
+function M.pvpClick(kind, fid)
+  M.pvp.clicks = M.pvp.clicks + 1
+  M.pvp.last = tostring(kind) .. " " .. tostring(fid)
+  AddUITriggeredEvent("X4Online_PvP", tostring(kind), tostring(fid))
+end
+
+local function addPvpButton(menu, frame)
+  if not inSession() then return end
+  local fid = menu.factionData and menu.factionData.curEntry and menu.factionData.curEntry.id
+  local e = M.pvpEntry(fid)
+  if not e then return end
+  local bottom
+  for _, w in ipairs(frame.content or {}) do
+    if type(w) == "table" and w.type == "table" and w.properties and w.properties.tabOrder == 7 then bottom = w end
+  end
+  local row = bottom and bottom.rows and bottom.rows[1]
+  if not row or not row[2] then return end
+  local text, kind, active
+  if not flag(e, "war") then
+    text, kind, active = ReadText(20235, 10801), "war", true
+  elseif flag(e, "from") then
+    text, kind, active = "Accept peace", "accept", true
+  elseif flag(e, "out") then
+    text, kind, active = "Peace proposed", nil, false
+  else
+    text, kind, active = "Propose peace", "offer", true
+  end
+  row[2]:createButton({ active = active }):setText(text, { halign = "center" })
+  if kind then
+    row[2].handlers.onClick = function()
+      M.pvpClick(kind, fid)
+      return true
+    end
+  end
+  M.pvp.drawn = M.pvp.drawn + 1
+end
+
+local function keptEnds(menu)
+  local ok, l = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_opEnd")
+  if not ok or type(l) ~= "table" or not menu.actionoperations then return end
+  local ends = {}
+  for _, e in ipairs(l) do
+    local a, t = type(e) == "table" and (e["$a"] or e.a), type(e) == "table" and tonumber(e["$e"] or e.e)
+    if a and t then ends[tostring(ConvertStringTo64Bit(tostring(a)))] = t end
+  end
+  for _, list in pairs(menu.actionoperations) do
+    for _, op in ipairs(type(list) == "table" and list or {}) do
+      local t = type(op) == "table" and not op.isarchive and op.agentid and ends[tostring(ConvertStringTo64Bit(tostring(op.agentid)))]
+      if t then op.endtime = t end
+    end
+  end
+end
+
+local function wrapDiplomacy(menu)
+  if type(menu.getData) == "function" then
+    local getData = menu.getData
+    menu.getData = function(...)
+      local r = getData(...)
+      if inSession() then
+        local ok, err = pcall(keptEnds, menu)
+        if not ok then DebugError("[X4Online] menu: diplomacy operation ends: " .. tostring(err)) end
+      end
+      return r
+    end
+  end
+  local create = menu.createFactionDetailsContext
+  menu.createFactionDetailsContext = function(frame, ...)
+    local r = create(frame, ...)
+    local ok, err = pcall(addPvpButton, menu, frame)
+    if not ok then DebugError("[X4Online] menu: diplomacy button: " .. tostring(err)) end
+    return r
+  end
+  M.diplo = menu
+  DebugError("[X4Online] menu: the Diplomacy menu offers war and peace with other players")
+end
+
+RegisterEvent("X4Online.PvpBoard", function()
+  local menu = M.diplo
+  if not menu or not menu.contextFrame or menu.contextMenuMode ~= "factiondetails" then return end
+  local fid = menu.factionData and menu.factionData.curEntry and menu.factionData.curEntry.id
+  if not M.pvpEntry(fid) or type(menu.refreshContextFrame) ~= "function" then return end
+  local ok, err = pcall(menu.refreshContextFrame)
+  if ok then M.pvp.refreshed = M.pvp.refreshed + 1
+  else DebugError("[X4Online] menu: diplomacy refresh: " .. tostring(err)) end
+end)
+
+X.onFrame(function()
+  if M.menu and M.diplo then return end
+  for _, m in ipairs(Menus or {}) do
+    if not M.menu and m.name == "OptionsMenu" and type(m.onShowMenu) == "function" then
+      wrap(m)
+    elseif not M.diplo and m.name == "DiplomacyMenu" and type(m.createFactionDetailsContext) == "function" then
+      wrapDiplomacy(m)
+    end
+  end
+end)

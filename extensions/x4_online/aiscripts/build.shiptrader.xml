@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]/do_all[1]/do_if[1]/do_for_each[1]/do_if[2]" pos="before">
+    <set_value name="$mpt_k" exact="'$' + @this.object.sector.macro.id" />
+    <set_value name="$mpt_hold" exact="@md.X4Online.Globals.$role != null and md.X4Online.Globals.$role != 'none' and @$build.faction != faction.player and ((md.X4Online.Globals.$role == 'joiner' and @$build.isshipbuild) or (@$build.isshipmodification and (if @md.X4Online_Authority.Globals.$owner.{$mpt_k} then md.X4Online_Authority.Globals.$owner.{$mpt_k} else 1) != md.X4Online.Globals.$slot))" />
+  </add>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]/do_all[1]/do_if[1]/do_for_each[1]/do_if[2]/@value">$process and not $mpt_hold</replace>
+  <add sel="/aiscript[1]/interrupts[1]/handler[1]/actions[1]/do_if[2]/do_if[1]/do_if[1]/do_elseif[1]/do_if[2][@value='$finishedbuildprice gt 0 and @this.station.isplayerowned and not $playerownedobject']" pos="after">
+    <do_if value="$finishedbuildprice gt 0 and @global.$X4O_SlotFac.indexof.{@this.station.owner} gt 0 and $object.owner != this.station.owner">
+      <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.object, $kind = 'log', $cat = 'upkeep', $title = {1016,150}, $text = {1016,96}.[$object.knownname, $object.idcode, this.object.knownname, this.object.idcode, $finishedbuildprice.formatted.default], $money = $finishedbuildprice, $fac = $object.owner ]" />
+    </do_if>
+  </add>
+  <add sel="/aiscript[1]/interrupts[1]/handler[1]/actions[1]/do_if[2]/do_if[1]/do_if[1]/do_elseif[2]/do_if[1][@value='event.param3.price gt 0 and @this.station.isplayerowned and not $playerownedobject']" pos="after">
+    <do_if value="event.param3.price gt 0 and @global.$X4O_SlotFac.indexof.{@this.station.owner} gt 0 and $object.owner != this.station.owner">
+      <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.object, $kind = 'log', $cat = 'upkeep', $title = {1016,151}, $text = {1016,97}.[$object.knownname, $object.idcode, this.object.knownname, this.object.idcode, event.param3.price.formatted.default], $money = event.param3.price, $fac = $object.owner ]" />
+    </do_if>
+  </add>
+</diff>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]/do_if[1]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[2][@default='this.ship.isplayerowned and not this.ship.iscapitalship']/@default">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) and not this.ship.iscapitalship</replace>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[2]/patch[1][@value='this.ship.isplayerowned and not this.ship.iscapitalship']/@value">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) and not this.ship.iscapitalship</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/handler[7]/conditions[1]/check_value[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/handler[9]/conditions[1]/check_value[3][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[4]/set_value[1][@exact='this.assignedcontrolled.isplayerowned and not this.assignedcontrolled.iscapitalship']/@exact">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0) and not this.assignedcontrolled.iscapitalship</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/handler[9]/actions[1]/do_if[1]/do_if[1]/signal_objects[1][@chance='if @global.$SuppressCommChatter then 0 else 100']/@chance">(if @global.$SuppressCommChatter then 0 else 100) * (if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100) / 100</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[3]/do_if[1]/do_if[1]/signal_objects[1][@chance='if @global.$SuppressCommChatter then 0 else 100']/@chance">(if @global.$SuppressCommChatter then 0 else 100) * (if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100) / 100</replace>
+  <add sel="/aiscript[1]/on_abort[1]/do_if[@value='$holdfire and $weaponmodes? and $weaponmodes.keys.count']/do_all[1]/set_weapon_mode[1]" type="@chance">if @$weaponmodes.keys.{$i}.exists then 100 else 0</add>
+</diff>

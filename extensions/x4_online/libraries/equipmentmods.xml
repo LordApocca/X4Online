@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/equipmentmods/weapon">
+    <damage ware="mod_x4o_puppet" quality="1" min="0.0001" max="0.0001">
+      <bonus chance="1.0" max="1">
+        <mining min="0.0001" max="0.0001" />
+      </bonus>
+    </damage>
+  </add>
+</diff>

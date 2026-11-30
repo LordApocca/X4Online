@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/move_to[1]/interrupt[1]/conditions[1]/check_any[1]/check_all[3]/check_value[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[2]/actions[1]/wait[3]/interrupt[1]/conditions[1]/check_any[1]/check_all[3]/check_value[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[2]/actions[1]/do_if[5][@value='not this.isplayerowned and player.age gt $starttime + 1h']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and player.age gt $starttime + 1h</replace>
+  <replace sel="/aiscript[1]/attention[2]/actions[1]/do_if[7][@value='not this.isplayerowned and player.age gt $starttime + 1h']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and player.age gt $starttime + 1h</replace>
+</diff>

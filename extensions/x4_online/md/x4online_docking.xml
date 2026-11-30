@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Docking" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="Globals.$on" exact="true" />
+        <set_value name="Globals.$at" exact="table[]" />
+        <set_value name="Globals.$myShip" exact="null" />
+        <set_value name="Globals.$stats" exact="table[ $filed = 0, $docked = 0, $denied = 0, $undocked = 0, $ejected = 0 ]" />
+      </actions>
+    </cue>
+
+    <library name="Key_Shown" purpose="run_actions">
+      <params>
+        <param name="c" />
+      </params>
+      <actions>
+        <set_value name="$g" exact="@md.X4Online_Puppets.Globals.$gidOf.{$c}" />
+        <set_value name="$p" exact="if $g then @md.X4Online_Puppets.Globals.$puppets.{'$g' + $g} else null" />
+        <do_if value="@$p.$k">
+          <return value="$p.$k" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+          <param name="c" value="$c" />
+        </run_actions>
+        <return value="$k" />
+      </actions>
+    </library>
+
+    <library name="Find_Shown" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="c" default="null" />
+        <param name="m" default="null" />
+      </params>
+      <actions>
+        <set_value name="$pk" exact="if $k then @md.X4Online_Puppets.Globals.$byKey.{'$' + $k} else null" />
+        <set_value name="$x" exact="if $pk then @md.X4Online_Puppets.Globals.$puppets.{$pk}.$ship else null" />
+        <do_if value="@$x.isoperational">
+          <return value="$x" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="$k" />
+          <param name="c" value="$c" />
+          <param name="m" value="$m" />
+        </run_actions>
+        <return value="$x" />
+      </actions>
+    </library>
+
+    <library name="File" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="host" />
+      </params>
+      <actions>
+        <do_if value="@Globals.$on and $k and @$host.isoperational and $host.isclass.ship and @Globals.$at.{'$' + $k}.$h != $host">
+          <set_value name="Globals.$at.{'$' + $k}" exact="table[ $h = $host, $t = player.age, $tries = 0 ]" />
+          <set_value name="Globals.$stats.$filed" operation="add" />
+          <debug_text text="'[X4Online] docking: %s docked at %s (%s); its puppet docks there'.[$k, $host.knownname, $host.owner.id]" filter="general" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Undock" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="key" />
+      </params>
+      <actions>
+        <do_if value="@Globals.$at.{'$' + $k}.$listed.exists">
+          <raise_lua_event name="'X4Online.DockDrop'" param="Globals.$at.{'$' + $k}.$listed" />
+        </do_if>
+        <remove_value name="Globals.$at.{'$' + $k}" />
+        <set_value name="$x" exact="@md.X4Online_Puppets.Globals.$puppets.{$key}.$ship" />
+        <do_if value="@$x.dock">
+          <run_actions ref="md.X4Online_Puppets.Drop">
+            <param name="key" value="$key" />
+          </run_actions>
+          <set_value name="Globals.$stats.$undocked" operation="add" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Eject" purpose="run_actions">
+      <params>
+        <param name="ship" />
+      </params>
+      <actions>
+        <do_if value="@$ship.exists">
+          <set_value name="$mine" exact="Globals.$myShip" />
+          <find_object_component name="$in" class="class.ship" docked="true" object="$ship" includeobjects="true" multiple="true" />
+          <do_for_each name="$x" in="$in">
+            <do_if value="not md.X4Online_Puppets.Globals.$gidOf.{$x}? and $x.isoperational">
+              <set_value name="$pos" exact="$ship.relativeposition.{$ship.sector}" />
+              <warp object="$x" sector="$ship.sector">
+                <position x="$pos.x + 600m" y="$pos.y + 200m" z="$pos.z" />
+              </warp>
+              <set_value name="Globals.$stats.$ejected" operation="add" />
+              <debug_text text="'[X4Online] docking: %s moved out of %s, whose puppet goes'.[$x.knownname, $ship.knownname]" filter="general" />
+            </do_if>
+          </do_for_each>
+          <do_if value="player.container == $ship and not player.occupiedship and @$mine.isoperational and $mine != $ship">
+            <teleport_player object="$mine" control="true" instant="true" force="true" />
+            <debug_text text="'[X4Online] docking: the player was on foot aboard %s, whose puppet goes: back in %s'.[$ship.knownname, $mine.knownname]" filter="general" />
+          </do_if>
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Dock_Tick" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="@Globals.$on" />
+      </conditions>
+      <actions>
+        <do_if value="player.occupiedship and not player.occupiedship.isclass.spacesuit">
+          <set_value name="Globals.$myShip" exact="player.occupiedship" />
+        </do_if>
+        <do_for_each name="$key" valuename="$e" in="Globals.$at.clone">
+          <set_value name="$pk" exact="@md.X4Online_Puppets.Globals.$byKey.{$key}" />
+          <set_value name="$x" exact="if $pk then @md.X4Online_Puppets.Globals.$puppets.{$pk}.$ship else null" />
+          <do_if value="not @$e.$h.isoperational or (not @$x.isoperational and player.age gt $e.$t + global.$X4O_Rate.$dockGiveUp) or $e.$tries ge 5">
+            <do_if value="@$e.$listed.exists">
+              <raise_lua_event name="'X4Online.DockDrop'" param="$e.$listed" />
+            </do_if>
+            <remove_value name="Globals.$at.{$key}" />
+          </do_if>
+          <do_elseif value="@$x.isoperational and not (@$x.dock and @$x.dock.container == $e.$h)">
+            <do_if value="$e.$docked?">
+              <debug_text text="'[X4Online] docking: puppet %s is no longer docked at %s (%s s after docking; order %s, stay %s, owner %s, at %s)'.[$x.knownname, $e.$h.knownname, player.age - $e.$docked, @$x.order.id, @$x.pilot.$mpt_stayDocked, $x.owner.id, @$x.dock.container.knownname]" filter="general" />
+              <remove_value name="$e.$docked" />
+            </do_if>
+            <set_value name="$e.$t" exact="player.age" />
+            <set_value name="$e.$tries" operation="add" />
+            <set_value name="$queued" exact="false" />
+            <set_value name="$granted" exact="false" />
+            <do_if value="$e.$h.owner == faction.player and $x.owner != faction.player and not $e.$listed?">
+              <raise_lua_event name="'X4Online.DockAllow'" param="$x" />
+              <set_value name="$e.$listed" exact="$x" />
+              <set_value name="Globals.$stats.$listed" exact="@Globals.$stats.$listed + 1" />
+            </do_if>
+            <request_docking ship="$x" container="$e.$h" queuedresult="$queued" grantedresult="$granted" />
+            <do_if value="$granted">
+              <dock ship="$x" />
+            </do_if>
+            <do_elseif value="not $queued">
+              <set_value name="$bay" exact="null" />
+              <find_dockingbay object="$e.$h" name="$bay">
+                <match_dock size="$x.docksize" free="true" />
+              </find_dockingbay>
+              <do_if value="$bay">
+                <spawn_docked ship="$x" dock="$bay" />
+                <set_value name="Globals.$stats.$spawnDocked" exact="@Globals.$stats.$spawnDocked + 1" />
+              </do_if>
+            </do_elseif>
+            <do_if value="@$x.dock.container == $e.$h">
+              <set_value name="$x.pilot.$mpt_stayDocked" exact="true" />
+              <set_value name="$e.$docked" exact="player.age" />
+              <set_value name="Globals.$stats.$docked" operation="add" />
+              <debug_text text="'[X4Online] docking: puppet %s docked at %s'.[$x.knownname, $e.$h.knownname]" filter="general" />
+            </do_if>
+            <do_else>
+              <set_value name="Globals.$stats.$denied" operation="add" />
+              <debug_text chance="if Globals.$stats.$denied le 30 then 100 else 0" text="'[X4Online] docking: puppet %s could not dock at %s (granted %s, queued %s, allowed %s)'.[$x.knownname, $e.$h.knownname, $granted, $queued, @$e.$h.dockingallowed.{$x}]" filter="general" />
+            </do_else>
+          </do_elseif>
+        </do_for_each>
+      </actions>
+    </cue>
+
+    <library name="Place_Copy" purpose="run_actions">
+      <params>
+        <param name="x" />
+        <param name="dk" />
+        <param name="sec" default="null" />
+        <param name="p" default="null" />
+        <param name="d" default="null" />
+      </params>
+      <actions>
+        <do_if value="typeof @md.X4Online_Puppets.Globals.$mapHid == datatype.table and md.X4Online_Puppets.Globals.$mapHid.{$x}?">
+          <return value="'puppet'" />
+        </do_if>
+        <set_value name="$now" exact="if @$x.container.isclass.ship or @$x.container.isclass.station then $x.container else null" />
+        <do_if value="not @$d.exists">
+          <set_value name="$d" exact="if $dk and $dk != '' then @md.X4Online_Authority.Globals.$local.{'$' + $dk} else null" />
+        </do_if>
+        <do_if value="@$d.exists and $now != $d">
+          <set_value name="$bay" exact="null" />
+          <find_dockingbay object="$d" name="$bay">
+            <match_dock size="$x.docksize" free="true" />
+          </find_dockingbay>
+          <do_if value="$bay">
+            <do_if value="(md.X4Online_State.Registry.$parked? and md.X4Online_State.Registry.$parked.{$x}?) or (md.X4Online_Authority.Globals.$parkedShip? and md.X4Online_Authority.Globals.$parkedShip.{$x}?)">
+              <set_object_hidden object="$x" hidden="false" />
+            </do_if>
+            <spawn_docked ship="$x" dock="$bay" />
+            <return value="'docked'" />
+          </do_if>
+          <return value="'nodock'" />
+        </do_if>
+        <do_elseif value="(not $dk or $dk == '') and $now and typeof $p == datatype.list and $sec">
+          <run_actions ref="md.X4Online_Authority.Sector_Of" result="$s">
+            <param name="id" value="$sec" />
+          </run_actions>
+          <do_if value="$s">
+            <warp object="$x" sector="$s">
+              <position x="($p.{1})m" y="($p.{2})m" z="($p.{3})m" />
+            </warp>
+            <do_if value="((md.X4Online_State.Registry.$parked? and md.X4Online_State.Registry.$parked.{$x}?) or (md.X4Online_Authority.Globals.$parkedShip? and md.X4Online_Authority.Globals.$parkedShip.{$x}?)) and not (md.X4Online_View.Globals.$shown? and md.X4Online_View.Globals.$shown.{$x}?)">
+              <set_object_hidden object="$x" hidden="true" />
+            </do_if>
+            <return value="'out'" />
+          </do_if>
+        </do_elseif>
+        <return value="''" />
+      </actions>
+    </library>
+
+  </cues>
+</mdscript>

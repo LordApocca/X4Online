@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Settings" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$combat" exact="table[]" />
+      </actions>
+    </cue>
+
+    <cue name="Scan_Tick" instantiate="true" checkinterval="10s">
+      <conditions>
+        <check_value value="(@md.X4Online.Globals.$role == 'host' or (@md.X4Online.Globals.$role == 'joiner' and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot)) and @md.X4Online.Globals.$slot gt 0" />
+      </conditions>
+      <actions>
+        <set_value name="$list" exact="[]" />
+        <set_value name="$auth" exact="md.X4Online_Authority.Globals" />
+        <find_ship name="$own" space="player.galaxy" owner="faction.player" multiple="true" recursive="true" />
+        <set_value name="player.entity.$x4o_ownall" exact="$own" />
+        <do_for_each name="$s" in="$own">
+          <do_if value="$auth.$parkedShip? and $auth.$parkedShip.{$s}?">
+            <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+              <param name="c" value="$s" />
+            </run_actions>
+            <run_actions ref="md.X4Online_Authority.Runner_Of" result="$to">
+              <param name="o" value="$s" />
+            </run_actions>
+            <do_if value="$to != md.X4Online.Globals.$slot">
+              <append_to_list name="$list" exact="table[ $s = $s, $k = $k, $c = $s.idcode, $m = $s.macro.id, $to = $to ]" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <set_value name="player.entity.$x4o_own" exact="$list" />
+        <raise_lua_event name="'X4Online.SettingsScan'" param="$list.count" />
+      </actions>
+    </cue>
+
+    <cue name="Own_Now" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online_Fwd.Hold_Now" />
+        <check_value value="(@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner') and @event.param.$s.exists and typeof @player.entity.$x4o_own == datatype.list" />
+      </conditions>
+      <actions>
+        <set_value name="$s" exact="event.param.$s" />
+        <set_value name="$list" exact="[]" />
+        <do_for_each name="$r" in="player.entity.$x4o_own">
+          <do_if value="@$r.$s != $s">
+            <append_to_list name="$list" exact="$r" />
+          </do_if>
+        </do_for_each>
+        <do_if value="@event.param.$on == 1 and $s.isclass.ship and $s.owner == faction.player">
+          <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+            <param name="c" value="$s" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Authority.Runner_Of" result="$to">
+            <param name="o" value="$s" />
+          </run_actions>
+          <do_if value="$to != md.X4Online.Globals.$slot">
+            <append_to_list name="$list" exact="table[ $s = $s, $k = $k, $c = $s.idcode, $m = $s.macro.id, $to = $to ]" />
+          </do_if>
+        </do_if>
+        <set_value name="player.entity.$x4o_own" exact="$list" />
+      </actions>
+    </cue>
+
+    <cue name="Combat_Applied" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Combat'" />
+      </conditions>
+      <actions>
+        <do_if value="not Globals.$combat?">
+          <set_value name="Globals.$combat" exact="table[]" />
+        </do_if>
+        <set_value name="Globals.$combat.{'$' + event.param3.$k}" exact="event.param3" />
+      </actions>
+    </cue>
+
+
+    <cue name="Fleet_Name" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'FleetName'" />
+      </conditions>
+      <actions>
+        <do_if value="not Globals.$fleetNames?">
+          <set_value name="Globals.$fleetNames" exact="table[]" />
+        </do_if>
+        <set_value name="$k" exact="'$' + event.param3.$k" />
+        <do_if value="event.param3.$fn != ''">
+          <set_value name="Globals.$fleetNames.{$k}" exact="table[ $k = event.param3.$k, $fn = event.param3.$fn, $slot = event.param3.$slot ]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Restore_Fleet_Names" purpose="run_actions">
+      <actions>
+        <set_value name="$list" exact="[]" />
+        <set_value name="$n" exact="table[ $all = 0, $mine = 0, $found = 0, $owned = 0 ]" />
+        <do_if value="Globals.$fleetNames?">
+          <do_for_each name="$k" valuename="$e" in="Globals.$fleetNames">
+            <set_value name="$n.$all" operation="add" />
+            <do_if value="$e.$slot == md.X4Online.Globals.$slot">
+              <set_value name="$n.$mine" operation="add" />
+              <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+                <param name="k" value="$e.$k" />
+                <param name="c" value="''" />
+                <param name="m" value="''" />
+              </run_actions>
+              <do_if value="@$x.isoperational">
+                <set_value name="$n.$found" operation="add" />
+                <do_if value="$x.owner == faction.player">
+                  <set_value name="$n.$owned" operation="add" />
+                  <append_to_list name="$list" exact="table[ $s = $x, $fn = $e.$fn ]" />
+                </do_if>
+              </do_if>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$list.count gt 0">
+          <set_value name="player.entity.$x4o_fleetnames" exact="$list" />
+          <raise_lua_event name="'X4Online.FleetNames'" param="$list.count" />
+        </do_if>
+        <debug_text text="'[X4Online] fleet names: the save keeps %s, %s of this slot (%s), %s of them found here, %s owned by the player; %s set'.[$n.$all, $n.$mine, md.X4Online.Globals.$slot, $n.$found, $n.$owned, $list.count]" filter="general" />
+        <return value="$list.count" />
+      </actions>
+    </library>
+
+    <cue name="Restore_Fleet_Names_Later" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="10s" />
+      <actions>
+        <run_actions ref="Restore_Fleet_Names" />
+        <run_actions ref="Restore_Lists" />
+      </actions>
+    </cue>
+
+    <cue name="Defaults_In" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Defaults'" />
+      </conditions>
+      <actions>
+        <do_if value="typeof @Globals.$defaults != datatype.table">
+          <set_value name="Globals.$defaults" exact="table[]" />
+        </do_if>
+        <do_if value="@event.param3.$slot gt 1">
+          <set_value name="Globals.$defaults.{'$' + event.param3.$slot}" exact="event.param3.$d" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Restore_Lists" purpose="run_actions">
+      <actions>
+        <do_if value="@md.X4Online.Globals.$role == 'joiner' and not @Globals.$listsDone">
+          <set_value name="$rec" exact="@Globals.$defaults.{'$' + md.X4Online.Globals.$slot}" />
+          <set_value name="$list" exact="[]" />
+          <do_if value="typeof @$rec.$ships == datatype.table">
+            <do_for_each name="$sk" valuename="$e" in="$rec.$ships">
+              <do_if value="typeof $e == datatype.table and @$e.$k">
+                <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+                  <param name="k" value="$e.$k" />
+                  <param name="c" value="''" />
+                  <param name="m" value="''" />
+                </run_actions>
+                <do_if value="@$x.isoperational and $x.owner == faction.player">
+                  <append_to_list name="$list" exact="table[ $s = $x, $e = $e ]" />
+                </do_if>
+              </do_if>
+            </do_for_each>
+          </do_if>
+          <set_value name="player.entity.$x4o_rdfships" exact="$list" />
+          <set_value name="player.entity.$x4o_rdf" exact="@Globals.$defaults.{'$' + md.X4Online.Globals.$slot}" />
+          <raise_lua_event name="'X4Online.ListsRejoin'" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Lists_Rejoined" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'ListsRejoin'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$lists" exact="event.param3" />
+        <set_value name="Globals.$listsDone" exact="true" />
+      </actions>
+    </cue>
+
+    <cue name="Lists_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <remove_value name="Globals.$listsDone" />
+        <remove_value name="player.entity.$x4o_logo" />
+      </actions>
+    </cue>
+
+    <cue name="Identity_Tick" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="(@md.X4Online.Globals.$role == 'host' or (@md.X4Online.Globals.$role == 'joiner' and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot)) and @md.X4Online.Globals.$slot gt 0" />
+      </conditions>
+      <actions>
+        <set_value name="$lg" exact="if @player.entity.$x4o_logo gt 0 then (player.entity.$x4o_logo)i else 0" />
+        <set_value name="$id" exact="table[ $n = faction.player.rawname, $s = faction.player.shortname, $d = faction.player.description, $lg = $lg ]" />
+        <set_value name="$sig" exact="'%s|%s|%s|%s'.[$id.$n, $id.$s, $id.$d, $lg]" />
+        <do_if value="@Globals.$fidSig != $sig or @Globals.$fidAt lt @global.$X4O_ResendAt">
+          <set_value name="Globals.$fidSig" exact="$sig" />
+          <set_value name="Globals.$fidAt" exact="player.age" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'fid', $data = $id ]" />
+          <set_value name="Globals.$fidSent" exact="@Globals.$fidSent + 1" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Fid" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'fid'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+          <param name="slot" value="event.param.$from" />
+        </run_actions>
+        <do_if value="$f and $f != faction.player and @$q.$n and $q.$n != ''">
+          <set_value name="$short" exact="if @$q.$s and $q.$s != '' then $q.$s else $f.shortname" />
+          <set_value name="$desc" exact="if @$q.$d and $q.$d != '' then $q.$d else 'An independent player faction.'" />
+          <do_if value="$f.rawname != $q.$n or $f.shortname != $short or $f.description != $desc">
+            <set_faction_identity faction="$f" name="$q.$n" shortname="$short" prefixname="$short" description="$desc" />
+            <set_value name="Globals.$fidSet" exact="@Globals.$fidSet + 1" />
+          </do_if>
+          <do_if value="typeof @md.X4Online_Join.Globals.$ident == datatype.table and md.X4Online_Join.Globals.$ident.{'$' + event.param.$from}?">
+            <set_value name="$rec" exact="md.X4Online_Join.Globals.$ident.{'$' + event.param.$from}" />
+            <set_value name="$rec.$name" exact="$q.$n" />
+            <set_value name="$rec.$short" exact="$short" />
+            <set_value name="$rec.$desc" exact="$desc" />
+            <do_if value="@$q.$lg gt 0">
+              <set_value name="$rec.$logo" exact="$q.$lg" />
+            </do_if>
+          </do_if>
+          <set_value name="Globals.$fidLast" exact="table[ $from = event.param.$from, $n = $q.$n, $now = $f.rawname ]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Upgraded" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Upgraded'" />
+      </conditions>
+      <actions>
+        <do_if value="not Globals.$upg?">
+          <set_value name="Globals.$upg" exact="table[ $got = 0, $made = 0, $last = null ]" />
+        </do_if>
+        <set_value name="Globals.$upg.$got" operation="add" />
+        <do_if value="event.param3.$id != 0">
+          <set_value name="Globals.$upg.$made" operation="add" />
+        </do_if>
+        <set_value name="Globals.$upg.$last" exact="event.param3" />
+        <debug_text text="'[X4Online] settings: upgrade of %s from its player: build task %s (owner swap %s)'.[event.param3.$k, event.param3.$id, event.param3.$swapped]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Bay_Out" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'BayOut'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <do_if value="not Globals.$bays?">
+          <set_value name="Globals.$bays" exact="table[ $got = 0, $matched = 0, $missed = 0, $last = null ]" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$st">
+          <param name="k" value="$q.$k" />
+          <param name="c" value="$q.$c" />
+          <param name="m" value="$q.$m" />
+        </run_actions>
+        <do_if value="@$st.exists">
+          <run_actions ref="md.X4Online_Authority.Sector_Runner" result="$to">
+            <param name="sec" value="$st.sector" />
+          </run_actions>
+          <do_if value="$to == md.X4Online.Globals.$slot">
+            <set_value name="Globals.$bays.$local" exact="@Globals.$bays.$local + 1" />
+          </do_if>
+          <do_else>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'dbr', $data = table[ $k = $q.$k, $c = $q.$c, $m = $q.$m, $p = [$q.$x, $q.$y, $q.$z], $d = $q.$d ] ]" />
+            <set_value name="Globals.$bays.$out" exact="@Globals.$bays.$out + 1" />
+          </do_else>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Dock_Bay" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'DockBay'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <do_if value="not Globals.$bays?">
+          <set_value name="Globals.$bays" exact="table[ $got = 0, $matched = 0, $missed = 0, $last = null ]" />
+        </do_if>
+        <set_value name="Globals.$bays.$got" operation="add" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$st">
+          <param name="k" value="$q.$k" />
+          <param name="c" value="$q.$c" />
+          <param name="m" value="$q.$m" />
+        </run_actions>
+        <do_if value="@$st.exists">
+          <find_dockingbay name="$docks" object="$st" multiple="true" />
+          <do_if value="typeof @player.entity.$x4o_bays == datatype.list">
+            <append_to_list name="player.entity.$x4o_bays" exact="table[ $bays = $docks, $x = $q.$x, $y = $q.$y, $z = $q.$z, $d = $q.$d, $st = $st.knownname ]" />
+          </do_if>
+          <do_else>
+            <set_value name="player.entity.$x4o_bays" exact="[table[ $bays = $docks, $x = $q.$x, $y = $q.$y, $z = $q.$z, $d = $q.$d, $st = $st.knownname ]]" />
+          </do_else>
+          <raise_lua_event name="'X4Online.ReserveBayAt'" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$bays.$missed" operation="add" />
+          <set_value name="Globals.$bays.$last" exact="table[ $st = null, $why = 'station not found', $at = player.age ]" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="Bay_Done" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'BayDone'" />
+      </conditions>
+      <actions>
+        <do_if value="not Globals.$bays?">
+          <set_value name="Globals.$bays" exact="table[ $got = 0, $matched = 0, $missed = 0, $last = null ]" />
+        </do_if>
+        <do_if value="event.param3.$ok == 1">
+          <set_value name="Globals.$bays.$matched" operation="add" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$bays.$missed" operation="add" />
+        </do_else>
+        <set_value name="Globals.$bays.$last" exact="event.param3" />
+      </actions>
+    </cue>
+
+    <cue name="Sold_Applied" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Sold'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$sold" exact="event.param3" />
+      </actions>
+    </cue>
+
+    <cue name="Find" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Find'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$ship">
+          <param name="k" value="@$q.$k" />
+          <param name="c" value="@$q.$c" />
+          <param name="m" value="@$q.$m" />
+        </run_actions>
+        <do_if value="not @$ship.exists and @$q.$slot gt 0">
+          <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$sf">
+            <param name="slot" value="$q.$slot" />
+          </run_actions>
+          <do_if value="$sf">
+            <find_ship name="$ship" space="player.galaxy" owner="$sf" checkoperational="true" />
+          </do_if>
+        </do_if>
+        <do_if value="typeof @player.entity.$x4o_setship != datatype.table">
+          <set_value name="player.entity.$x4o_setship" exact="table[]" />
+        </do_if>
+        <set_value name="player.entity.$x4o_setship.{'$' + $q.$n}" exact="if @$ship.exists then $ship else 0" />
+        <do_if value="$q.$n gt 50">
+          <remove_value name="player.entity.$x4o_setship.{'$' + ($q.$n - 50)}" />
+        </do_if>
+        <raise_lua_event name="'X4Online.SettingsShip'" param="'%s'.[$q.$n]" />
+      </actions>
+    </cue>
+
+    <cue name="Rule" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Settings'" control="'Rule'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <set_value name="$ship" exact="@player.entity.$x4o_setship.{'$' + $q.$n}" />
+        <set_value name="$pilot" exact="@$ship.pilot" />
+        <do_if value="@$pilot.exists and $q.$kind == 'buy'">
+          <set_value name="$pilot.$x4o_tr_buy" exact="$q" />
+        </do_if>
+        <do_elseif value="@$pilot.exists and $q.$kind == 'sell'">
+          <set_value name="$pilot.$x4o_tr_sell" exact="$q" />
+        </do_elseif>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

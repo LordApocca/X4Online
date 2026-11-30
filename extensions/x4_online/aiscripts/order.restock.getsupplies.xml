@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/patch[1]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_for_each[1]/do_elseif[1][@value='this.isplayerowned and not $loccluster.isknown']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not $loccluster.isknown</replace>
+</diff>

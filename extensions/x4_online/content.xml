@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<content id="x4_online" name="X4: Online" description="Multiplayer for X4: Foundations. Each player runs an empire in one shared universe, with the host's game as the authority. This development release contains the game bridge (a fast link to the X4 Online app with no message size limit, a Lua module loader, and the scripting interface the multiplayer features are built on) and the in-game test suite used to build them. Use throwaway saves." author="apocc" version="100" date="2026-10-30" save="false" sync="false" enabled="true">
+  <text language="44" name="X4: Online" description="Multiplayer for X4: Foundations. Each player runs an empire in one shared universe, with the host's game as the authority. This development release contains the game bridge (a fast link to the X4 Online app with no message size limit, a Lua module loader, and the scripting interface the multiplayer features are built on) and the in-game test suite used to build them. Use throwaway saves." />
+  <dependency version="900" />
+</content>

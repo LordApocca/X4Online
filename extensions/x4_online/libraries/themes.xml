@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/themes/theme[@id='painttheme_race_default']">
+    <group faction="mp_proxy" paintmod="paintmod_0006" />
+    <group faction="mp_proxy2" paintmod="paintmod_0006" />
+    <group faction="mp_proxy3" paintmod="paintmod_0006" />
+    <group faction="mp_proxy4" paintmod="paintmod_0006" />
+    <group faction="mp_proxy5" paintmod="paintmod_0006" />
+    <group faction="mp_proxy6" paintmod="paintmod_0006" />
+    <group faction="mp_proxy7" paintmod="paintmod_0006" />
+  </add>
+</diff>

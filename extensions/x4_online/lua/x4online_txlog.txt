@@ -1,0 +1,341 @@
+if X4ONLINE_TXLOG_LOADED then return end
+X4ONLINE_TXLOG_LOADED = true
+
+local ffi = require("ffi")
+pcall(ffi.cdef, "typedef uint64_t UniverseID;")
+pcall(ffi.cdef, "UniverseID GetPlayerID(void);")
+local T = { stats = { adjusted = 0, added = 0, hidden = 0 } }
+X4OnlineTx = T
+
+local function blackboard(name)
+  local ok, v = pcall(function()
+    return GetNPCBlackboard(ConvertStringTo64Bit(tostring(ffi.C.GetPlayerID())), name)
+  end)
+  if ok then return v end
+  return nil
+end
+
+local function records()
+  local v = blackboard("$x4o_tx")
+  return type(v) == "table" and v or {}
+end
+
+local function id64(c)
+  if c == nil or c == 0 then return 0 end
+  local ok, v = pcall(ConvertStringTo64Bit, tostring(c))
+  return ok and v or 0
+end
+
+local function f(r, k)
+  local v = r[k]
+  if v == nil then v = r["$" .. k] end
+  return v
+end
+
+local function entryOf(r, i)
+  local sold = f(r, "sold") == 1
+  local ship, partner = id64(f(r, "ship")), id64(f(r, "partner"))
+  local ware = tostring(f(r, "w") or "")
+  local pn = tostring(f(r, "pn") or "")
+  local e = {
+    time = tonumber(f(r, "t")) or 0,
+    money = tonumber(f(r, "money")) or 0,
+    entryid = 4503599627370496 + i,
+    eventtype = "trade",
+    eventtypename = ReadText(1001, sold and 7781 or 7782),
+    eventicon = Helper.transactionLogEventIconMapping[sold and "trade_sale" or "trade_purchase"] or "menu_transfer",
+    partner = partner,
+    partnername = pn ~= "" and (pn .. " (" .. tostring(f(r, "pc") or "") .. ")") or "",
+    partnericonstring = partner ~= 0 and Helper.createIconStringFactionColored(partner) or "",
+    partnerinvalid = partner == 0,
+    tradeentryid = 0,
+    tradeeventtype = sold and "sell" or "buy",
+    tradeeventtypename = "",
+    buyer = sold and partner or ship,
+    seller = sold and ship or partner,
+    ware = ware,
+    warename = GetWareData(ware, "name") or ware,
+    amount = tonumber(f(r, "n")) or 0,
+    price = tonumber(f(r, "u")) or 0,
+    complete = true,
+    description = ReadText(1026, sold and 7715 or 7716),
+    partner_secondary = ship,
+    partnername_secondary = tostring(f(r, "sn") or ""),
+    partnericonstring_secondary = "",
+    partnerinvalid_secondary = false,
+  }
+  return e
+end
+
+function T.adjust(container, list)
+  local player = id64(ffi.C.GetPlayerID())
+  local from = container == player and tonumber(blackboard("$x4o_since")) or nil
+  if from then
+    local kept = {}
+    for _, e in ipairs(list) do
+      if (tonumber(e.time) or 0) >= from then kept[#kept + 1] = e end
+    end
+    T.stats.older = (T.stats.older or 0) + #list - #kept
+    list = kept
+  end
+  local mine, recs = {}, records()
+  for i, r in ipairs(recs) do
+    if container == player or id64(f(r, "ship")) == container then mine[#mine + 1] = entryOf(r, i) end
+  end
+  if #mine == 0 then return list, 0, 0 end
+  local out, hidden = {}, 0
+  for _, e in ipairs(list) do
+    local hide = false
+    if e.eventtype == "transfer" and container == player then
+      for _, t in ipairs(mine) do
+        if not t.matched and math.abs((e.time or 0) - t.time) <= 5 and math.abs((e.money or 0) - t.money) < 0.01 then
+          t.matched, hide = true, true
+          break
+        end
+      end
+    end
+    if hide then hidden = hidden + 1 else out[#out + 1] = e end
+  end
+  for _, t in ipairs(mine) do out[#out + 1] = t end
+  table.sort(out, function(a, b) return (a.time or 0) < (b.time or 0) end)
+  T.stats.adjusted = T.stats.adjusted + 1
+  T.stats.added = T.stats.added + #mine
+  T.stats.hidden = T.stats.hidden + hidden
+  return out, #mine, hidden
+end
+
+local function hook()
+  if T.hooked or type(Helper) ~= "table" or type(Helper.createTransactionLog) ~= "function" then return end
+  T.hooked = true
+  local orig = Helper.createTransactionLog
+  Helper.createTransactionLog = function(menu, container, ...)
+    local old = rawget(Helper, "transactionLogData")
+    local meta = getmetatable(Helper)
+    rawset(Helper, "transactionLogData", nil)
+    setmetatable(Helper, {
+      __index = function(t, k) if k == "transactionLogData" then return old end return meta and meta.__index and (type(meta.__index) == "function" and meta.__index(t, k) or meta.__index[k]) or nil end,
+      __newindex = function(t, k, v)
+        if k == "transactionLogData" and type(v) == "table" then
+          setmetatable(Helper, meta)
+          local search = v.searchtext
+          v.searchtext = nil
+          setmetatable(v, {
+            __index = function(d, key)
+              if key ~= "searchtext" then return nil end
+              setmetatable(d, nil)
+              d.searchtext = search
+              local ok, e = pcall(function()
+                d.accountLogUnfiltered = T.adjust(container, d.accountLogUnfiltered or {})
+                d.accountLog = T.adjust(container, d.accountLog or {})
+              end)
+              if not ok then DebugError("[X4Online] txlog: " .. tostring(e)) end
+              return search
+            end,
+          })
+        end
+        rawset(t, k, v)
+      end,
+    })
+    local ok, a, b, c = pcall(orig, menu, container, ...)
+    if getmetatable(Helper) ~= meta then setmetatable(Helper, meta) end
+    if rawget(Helper, "transactionLogData") == nil then rawset(Helper, "transactionLogData", old) end
+    if not ok then error(a, 0) end
+    return a, b, c
+  end
+  DebugError("[X4Online] txlog: the transaction log shows the host's trades for this player")
+end
+
+function T.ownHistory(from)
+  from = tonumber(from)
+  if not from then return end
+  local entries, alerts = 0, 0
+  local ok, e = pcall(function()
+    local n = GetNumLogbook("all") or 0
+    local old, at = {}, 1
+    while at <= n do
+      local part = GetLogbook(at, math.min(1000, n - at + 1), "all") or {}
+      if #part == 0 then break end
+      for j, x in ipairs(part) do
+        if (tonumber(x.time) or 0) < from then old[#old + 1] = at + j - 1 end
+      end
+      at = at + #part
+    end
+    for i = #old, 1, -1 do RemoveLogbookEntry(old[i]) end
+    entries = #old
+  end)
+  if not ok then DebugError("[X4Online] history: =ERROR= the logbook: " .. tostring(e)) end
+  ok, e = pcall(function()
+    for _, d in ipairs({
+      "typedef struct { uint32_t numspaces; } PlayerAlertCounts;",
+      "typedef struct { size_t index; double interval; bool repeats; bool muted; uint32_t numspaces; UniverseID* spaceids; const char* objectclass; const char* objectpurpose; const char* objectidcode; const char* objectowner; const char* name; const char* message; const char* soundid; } PlayerAlertInfo2;",
+      "uint32_t GetNumPlayerAlerts(void);",
+      "uint32_t GetPlayerAlertCounts(PlayerAlertCounts* result, uint32_t resultlen);",
+      "uint32_t GetPlayerAlerts2(PlayerAlertInfo2* result, uint32_t resultlen);",
+      "void RemovePlayerAlert(size_t index);",
+    }) do pcall(ffi.cdef, d) end
+    local n = ffi.C.GetNumPlayerAlerts()
+    if n == 0 then return end
+    local counts = ffi.new("PlayerAlertCounts[?]", n)
+    n = ffi.C.GetPlayerAlertCounts(counts, n)
+    local buf = ffi.new("PlayerAlertInfo2[?]", n)
+    local keep = {}
+    for i = 0, n - 1 do
+      buf[i].numspaces = counts[i].numspaces
+      keep[#keep + 1] = ffi.new("UniverseID[?]", math.max(1, counts[i].numspaces))
+      buf[i].spaceids = keep[#keep]
+    end
+    n = ffi.C.GetPlayerAlerts2(buf, n)
+    local idx = {}
+    for i = 0, n - 1 do idx[#idx + 1] = tonumber(buf[i].index) end
+    table.sort(idx, function(a, b) return a > b end)
+    for _, i in ipairs(idx) do ffi.C.RemovePlayerAlert(i) end
+    alerts = #idx
+  end)
+  if not ok then DebugError("[X4Online] history: =ERROR= the player alerts: " .. tostring(e)) end
+  T.stats.historyFrom, T.stats.logRemoved, T.stats.alertsRemoved = from, entries, alerts
+  DebugError(string.format("[X4Online] history: the join save's logbook (%d entries before %s s) and player alerts (%d) were the host's, removed", entries, tostring(from), alerts))
+end
+RegisterEvent("X4Online.OwnHistory", function(_, from) T.ownHistory(from) end)
+
+local function inboxBefore(from)
+  for _, d in ipairs({
+    "typedef uint64_t MessageID;",
+    "typedef struct { MessageID id; double time; const char* category; const char* title; const char* text; const char* source; UniverseID sourcecomponent; const char* interaction; UniverseID interactioncomponent; const char* interactiontext; const char* interactionshorttext; const char* cutscenekey; const char* entityname; const char* factionname; int64_t money; int64_t bonus; bool highlighted; bool isread; } MessageInfo;",
+    "uint32_t GetNumMessages(const char* categoryname, bool );",
+    "uint32_t GetMessages(MessageInfo* result, uint32_t resultlen, size_t start, size_t count, const char* categoryname);",
+  }) do pcall(ffi.cdef, d) end
+  local n = tonumber(ffi.C.GetNumMessages("all", false)) or 0
+  local ids = {}
+  if n == 0 then return ids, 0 end
+  local buf = ffi.new("MessageInfo[?]", n)
+  n = tonumber(ffi.C.GetMessages(buf, n, 0, n, "all")) or 0
+  for i = 0, n - 1 do
+    if (tonumber(buf[i].time) or 0) < from then ids[#ids + 1] = tonumber(buf[i].id) end
+  end
+  return ids, n
+end
+
+function T.ownInbox(from)
+  from = tonumber(from)
+  if not from then return end
+  local ok, ids, total = pcall(inboxBefore, from)
+  if not ok then
+    DebugError("[X4Online] history: =ERROR= the inbox: " .. tostring(ids))
+    return
+  end
+  for _, id in ipairs(ids) do AddUITriggeredEvent("X4Online_History", "Inbox", { id = id }) end
+  T.stats.inboxFrom, T.stats.inboxAsked = from, #ids
+  T.inboxCheckAt = (GetCurRealTime and GetCurRealTime() or 0) + 3
+  DebugError(string.format("[X4Online] history: the join save's inbox (%d of %d messages before %s s) is the host's: removing them", #ids, total, tostring(from)))
+end
+RegisterEvent("X4Online.OwnInbox", function(_, from) T.ownInbox(from) end)
+
+local function statValue(id)
+  local ok, v = pcall(GetStatData, id, "value")
+  return ok and tonumber(v) or nil
+end
+T.statSeen = {}
+function T.statAdd(id, n)
+  local before = statValue(id)
+  local how, err = "", nil
+  local function near(v, want) return v and want and math.abs(v - want) <= 0.5 + math.abs(want) * 1e-9 end
+  if T.statHow ~= "set" and type(IncStatValue) == "function" then
+    local ok, e = pcall(IncStatValue, id, n)
+    if ok and before and near(statValue(id), before + n) then how = "inc" elseif not ok then err = tostring(e) end
+  end
+  if how == "" and type(SetStatValue) == "function" and before then
+    local ok, e = pcall(SetStatValue, id, before + n)
+    if ok and near(statValue(id), before + n) then how = "set" elseif not ok then err = (err and (err .. "; ") or "") .. tostring(e) end
+  end
+  if how ~= "" then T.statHow = how end
+  return before, statValue(id), how, err
+end
+RegisterEvent("X4Online.StatAdd", function()
+  local q = blackboard("$x4o_statq")
+  if type(q) ~= "table" then return end
+  for _, r in ipairs(q) do
+    local ep, seq, id, n = f(r, "ep"), f(r, "q"), tostring(f(r, "id") or ""), tonumber(f(r, "n"))
+    local key = tostring(ep) .. ":" .. tostring(seq)
+    if id ~= "" and n and not T.statSeen[key] then
+      T.statSeen[key] = true
+      local ok, before, after, how, err = pcall(T.statAdd, id, n)
+      if not ok then before, after, how, err = nil, nil, "", tostring(before) end
+      if how ~= "" then T.stats.statAdded = (T.stats.statAdded or 0) + 1 end
+      AddUITriggeredEvent("X4Online_Progress", "StatDone", { ep = ep, q = seq, id = id, n = n, before = before or -1, after = after or -1, how = how, err = err or "" })
+    end
+  end
+end)
+
+T.KILL_STATS = { "ships_destroyed", "capships_destroyed", "xenon_ships_destroyed", "khaak_ships_destroyed",
+  "visitor_ships_destroyed", "modules_destroyed", "turrets_destroyed", "adsigns_destroyed", "s_xenon_ships_destroyed",
+  "s_turrets_destroyed", "s_adsigns_destroyed", "s_ships_destroyed_extview", "fight_score" }
+pcall(ffi.cdef, "bool IsComponentOperational(UniverseID componentid);")
+T.uncredits = {}
+local function realNow() return GetCurRealTime and GetCurRealTime() or 0 end
+function T.statSnapshot()
+  local s = {}
+  for _, id in ipairs(T.KILL_STATS) do s[id] = statValue(id) end
+  return s
+end
+function T.uncredit(obj, id, before)
+  T.uncredits[#T.uncredits + 1] = { obj = obj, id = id, before = before, giveUp = realNow() + 3 }
+end
+local function risen(u)
+  for _, id in ipairs(T.KILL_STATS) do
+    local b, v = u.before[id], statValue(id)
+    if b and v and v > b + 1e-9 then return true end
+  end
+  return false
+end
+local function uncreditStep(u, now)
+  if not u.deadAt then
+    local ok, alive = pcall(function() return ffi.C.IsComponentOperational(u.id) end)
+    if ok and alive and now < u.giveUp then return false end
+    if ok and alive then
+      AddUITriggeredEvent("X4Online_Kills", "Uncredited", { obj = u.obj, moved = -1, undone = 0, list = "" })
+      return true
+    end
+    u.deadAt = now
+  end
+  if not u.rose then
+    if risen(u) then
+      u.rose = true
+      return false
+    elseif now < u.deadAt + 1 then
+      return false
+    end
+  end
+  local list, undone = {}, 0
+  for _, sid in ipairs(T.KILL_STATS) do
+    local b, v = u.before[sid], statValue(sid)
+    if b and v and v > b + 1e-9 then
+      local ok, _, after, how = pcall(T.statAdd, sid, b - v)
+      if ok and how ~= "" then undone = undone + 1 end
+      list[#list + 1] = string.format("%s:+%s>%s(%s)", sid, tostring(v - b), tostring(ok and after or "?"), tostring(ok and how or "error"))
+    end
+  end
+  T.stats.uncredited = (T.stats.uncredited or 0) + undone
+  AddUITriggeredEvent("X4Online_Kills", "Uncredited", { obj = u.obj, moved = #list, undone = undone, list = table.concat(list, " ") })
+  return true
+end
+
+X4Online.onFrame(function()
+  if #T.uncredits > 0 then
+    local now, keep = realNow(), {}
+    for _, u in ipairs(T.uncredits) do
+      local ok, done = pcall(uncreditStep, u, now)
+      if ok and not done then keep[#keep + 1] = u end
+    end
+    T.uncredits = keep
+  end
+  if not T.hooked then hook() end
+  if T.inboxCheckAt and GetCurRealTime and GetCurRealTime() >= T.inboxCheckAt then
+    T.inboxCheckAt = nil
+    local ok, ids = pcall(inboxBefore, T.stats.inboxFrom or 0)
+    T.stats.inboxLeft = ok and #ids or -1
+    local first = {}
+    if ok then for i = 1, math.min(3, #ids) do first[i] = tostring(ids[i]) end end
+    DebugError(string.format("[X4Online] history: %s of the host's %d inbox messages left after the removal%s",
+      tostring(T.stats.inboxLeft), T.stats.inboxAsked or 0, (#first > 0) and (" (IDs " .. table.concat(first, ", ") .. ")") or ""))
+  end
+end)

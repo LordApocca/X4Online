@@ -1,0 +1,602 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Plans" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$runs != datatype.table">
+          <set_value name="Globals.$runs" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$want != datatype.table">
+          <set_value name="Globals.$want" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$abs != datatype.table">
+          <set_value name="Globals.$abs" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$dl != datatype.table">
+          <set_value name="Globals.$dl" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$probe != datatype.table">
+          <set_value name="Globals.$probe" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$log != datatype.list">
+          <set_value name="Globals.$log" exact="[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$stats != datatype.table">
+          <set_value name="Globals.$stats" exact="table[ $plansIn = 0, $absIn = 0, $dlIn = 0, $written = 0, $byPlan = 0, $bySeq = 0, $failed = 0, $feedOut = 0, $feedIn = 0, $mirrored = 0, $absOut = 0, $dlOut = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Note" purpose="run_actions">
+      <params>
+        <param name="k" />
+        <param name="what" />
+        <param name="text" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="typeof @Globals.$probe.{'$' + $k} != datatype.table">
+          <set_value name="Globals.$probe.{'$' + $k}" exact="table[]" />
+        </do_if>
+        <set_value name="Globals.$probe.{'$' + $k}.{'$' + $what}" exact="$text" />
+        <append_to_list name="Globals.$log" exact="'%s %s: %s'.[$what, $k, $text]" />
+        <do_if value="Globals.$log.count gt 40">
+          <remove_value name="Globals.$log.{1}" />
+        </do_if>
+        <debug_text text="'[X4Online] plans: J1 probe %s %s: %s'.[$what, $k, $text]" filter="general" />
+      </actions>
+    </library>
+
+    <library name="Set_Store" purpose="run_actions">
+      <params>
+        <param name="bs" />
+        <param name="w" />
+        <param name="mo" />
+      </params>
+      <actions>
+        <run_actions ref="md.X4Online_Authority.Counts_In" result="$t">
+          <param name="l" value="$w" />
+          <param name="kind" value="'w'" />
+        </run_actions>
+        <do_for_each name="$ware" in="$bs.cargo.list">
+          <do_if value="not $t.{$ware}? and $bs.cargo.{$ware}.count gt 0">
+            <remove_cargo object="$bs" ware="$ware" exact="$bs.cargo.{$ware}.count" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$ware" valuename="$n" in="$t">
+          <set_value name="$d" exact="$n - $bs.cargo.{$ware}.count" />
+          <do_if value="$d gt 0">
+            <add_cargo object="$bs" ware="$ware" exact="$d" />
+          </do_if>
+          <do_elseif value="$d lt 0">
+            <remove_cargo object="$bs" ware="$ware" exact="-$d" />
+          </do_elseif>
+        </do_for_each>
+        <set_value name="$dm" exact="($mo)Cr - $bs.money" />
+        <do_if value="$dm gt 1Cr">
+          <transfer_money from="faction.argon" to="$bs" amount="[$dm, faction.argon.money].min" />
+        </do_if>
+        <do_elseif value="$dm lt -1Cr">
+          <transfer_money from="$bs" to="faction.argon" amount="[0Cr - $dm, $bs.money].min" />
+        </do_elseif>
+        <return value="$t" />
+      </actions>
+    </library>
+
+    <library name="Store_Of" purpose="run_actions">
+      <params>
+        <param name="bs" />
+      </params>
+      <actions>
+        <set_value name="$l" exact="[]" />
+        <set_value name="$t" exact="table[]" />
+        <set_value name="$mo" exact="0" />
+        <do_if value="@$bs.exists">
+          <do_for_each name="$ware" in="$bs.cargo.list">
+            <do_if value="$bs.cargo.{$ware}.count gt 0">
+              <append_to_list name="$l" exact="[$ware.id, $bs.cargo.{$ware}.count]" />
+              <set_value name="$t.{$ware}" exact="$bs.cargo.{$ware}.count" />
+            </do_if>
+          </do_for_each>
+          <set_value name="$mo" exact="($bs.money / 1Cr)i" />
+        </do_if>
+        <return value="table[ $l = $l, $t = $t, $mo = $mo ]" />
+      </actions>
+    </library>
+
+    <library name="Builds_Of" purpose="run_actions">
+      <params>
+        <param name="x" />
+      </params>
+      <actions>
+        <set_value name="$bs" exact="@$x.buildstorage" />
+        <do_if value="not @$bs.exists">
+          <return value="0" />
+        </do_if>
+        <return value="@$bs.builds.queued.count + @$bs.builds.inprogress.count" />
+      </actions>
+    </library>
+
+    <cue name="Joiner_Scan" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @md.X4Online.Globals.$slot gt 0 and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="typeof @Globals.$fedJ != datatype.table">
+          <set_value name="Globals.$fedJ" exact="table[]" />
+          <set_value name="Globals.$absJ" exact="table[]" />
+          <set_value name="Globals.$keyStJ" exact="table[]" />
+          <set_value name="Globals.$hostRunsJ" exact="table[]" />
+        </do_if>
+        <set_value name="$host" exact="if @md.X4Online_Authority.Globals.$host gt 0 then md.X4Online_Authority.Globals.$host else 1" />
+        <find_station name="$own" space="player.galaxy" owner="faction.player" checkoperational="false" multiple="true" />
+        <set_value name="$list" exact="[]" />
+        <do_for_each name="$s" in="$own">
+          <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+            <param name="c" value="$s" />
+          </run_actions>
+          <set_value name="Globals.$keyStJ.{'$' + $k}" exact="$s" />
+          <set_value name="$planned" exact="@$s.hasplannedconstruction or @$s.isconstruction" />
+          <do_if value="$planned">
+            <append_to_list name="$list" exact="table[ $s = $s, $k = $k, $c = $s.idcode, $m = $s.macro.id ]" />
+          </do_if>
+          <do_if value="@$s.buildstorage.exists">
+            <run_actions ref="Store_Of" result="$now">
+              <param name="bs" value="$s.buildstorage" />
+            </run_actions>
+            <do_if value="Globals.$fedJ.{$s}?">
+              <set_value name="$fed" exact="Globals.$fedJ.{$s}" />
+              <set_value name="$dw" exact="[]" />
+              <do_for_each name="$ware" valuename="$n" in="$now.$t">
+                <set_value name="$d" exact="$n - (if $fed.$t.{$ware}? then $fed.$t.{$ware} else 0)" />
+                <do_if value="$d gt 0">
+                  <append_to_list name="$dw" exact="[$ware.id, $d]" />
+                </do_if>
+              </do_for_each>
+              <set_value name="$dm" exact="$now.$mo - $fed.$mo" />
+              <do_if value="$dw.count gt 0 or $dm ge 1 or $dm le -1">
+                <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'stp', $data = table[ $k = $k, $c = $s.idcode, $m = $s.macro.id, $dl = 1, $dw = $dw, $dm = $dm ] ]" />
+                <set_value name="Globals.$fedJ.{$s}" exact="table[ $t = $now.$t, $mo = $now.$mo ]" />
+                <set_value name="Globals.$stats.$dlOut" operation="add" />
+              </do_if>
+            </do_if>
+            <do_elseif value="$planned">
+              <run_actions ref="md.X4Online_State.Text_Of" result="$sig">
+                <param name="v" value="[$now.$l, $now.$mo]" />
+              </run_actions>
+              <set_value name="$last" exact="@Globals.$absJ.{$s}" />
+              <do_if value="not $last or $last.$sig != $sig or player.age ge $last.$at + global.$X4O_Rate.$planStoreResend">
+                <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'stp', $data = table[ $k = $k, $c = $s.idcode, $m = $s.macro.id, $abs = 1, $aw = $now.$l, $am = $now.$mo ] ]" />
+                <set_value name="Globals.$absJ.{$s}" exact="table[ $sig = $sig, $at = player.age ]" />
+                <set_value name="Globals.$stats.$absOut" operation="add" />
+                <do_if value="not $last">
+                  <run_actions ref="Note">
+                    <param name="k" value="$k" />
+                    <param name="what" value="'abs'" />
+                    <param name="text" value="'build storage sent whole: %s, %s Cr'.[$now.$l, $now.$mo]" />
+                  </run_actions>
+                </do_if>
+              </do_if>
+            </do_elseif>
+          </do_if>
+        </do_for_each>
+        <do_if value="$list.count gt 0">
+          <set_value name="player.entity.$x4o_planq" exact="$list" />
+          <raise_lua_event name="'X4Online.PlanScan'" param="$list.count" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Stb" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'stb' and @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$s" exact="@Globals.$keyStJ.{'$' + $q.$k}" />
+        <do_if value="not @$s.exists">
+          <run_actions ref="md.X4Online_Authority.Find_Local" result="$s">
+            <param name="k" value="$q.$k" />
+            <param name="c" value="@$q.$c" />
+            <param name="m" value="@$q.$m" />
+          </run_actions>
+        </do_if>
+        <do_if value="not (@$s.exists and $s.owner == faction.player and @$s.buildstorage.exists and typeof @Globals.$fedJ == datatype.table) and @Globals.$stats.$feedDropped lt 5">
+          <set_value name="Globals.$stats.$feedDropped" exact="@Globals.$stats.$feedDropped + 1" />
+          <debug_text text="'[X4Online] plans: build storage feed of %s not taken: site here %s (owner %s), build storage %s, feed table %s'.[$q.$k, @$s.knownname, @$s.owner.id, @$s.buildstorage.exists, typeof @Globals.$fedJ]" filter="general" />
+        </do_if>
+        <do_if value="@$s.exists and $s.owner == faction.player and @$s.buildstorage.exists and typeof @Globals.$fedJ == datatype.table">
+          <run_actions ref="Set_Store" result="$t">
+            <param name="bs" value="$s.buildstorage" />
+            <param name="w" value="if typeof @$q.$w == datatype.list then $q.$w else []" />
+            <param name="mo" value="if @$q.$mo then $q.$mo else 0" />
+          </run_actions>
+          <set_value name="Globals.$fedJ.{$s}" exact="table[ $t = $t, $mo = if @$q.$mo then $q.$mo else 0 ]" />
+          <set_value name="Globals.$hostRunsJ.{$s}" exact="player.age" />
+          <set_value name="Globals.$stats.$feedIn" operation="add" />
+          <set_value name="$lay" exact="if typeof @$q.$lay == datatype.list then $q.$lay else []" />
+          <set_value name="$nw" exact="0" />
+          <do_for_each name="$md" in="$s.modules.all.list">
+            <do_if value="$md.isoperational">
+              <set_value name="$nw" operation="add" />
+            </do_if>
+          </do_for_each>
+          <do_if value="$lay.count gt $nw and @$s.buildstorage.builds.inprogress.count == 0">
+            <set_value name="$pl0" exact="@$s.plannedconstruction.sequence.count" />
+            <run_actions ref="md.X4Online_Share.Sync_Layout" result="$made">
+              <param name="st" value="$s" />
+              <param name="lay" value="$lay" />
+              <param name="add" value="true" />
+            </run_actions>
+            <set_value name="Globals.$stats.$mirrored" operation="add" />
+            <run_actions ref="Note">
+              <param name="k" value="$q.$k" />
+              <param name="what" value="'mirror'" />
+              <param name="text" value="'host has %s working modules, here %s; in place now %s; planned entries before %s, after %s'.[$lay.count, $nw, $made, $pl0, @$s.plannedconstruction.sequence.count]" />
+            </run_actions>
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Probe" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Plans'" control="'Probe'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Note">
+          <param name="k" value="'%s'.[@event.param3.$k]" />
+          <param name="what" value="'%s'.[@event.param3.$what]" />
+          <param name="text" value="'%s'.[@event.param3.$text]" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <cue name="On_Stp" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'stp' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$from" exact="event.param.$from" />
+        <do_if value="typeof @$q.$k == datatype.string and $q.$k != ''">
+          <set_value name="$kk" exact="'$' + $q.$k" />
+          <do_if value="typeof @$q.$e == datatype.list and $q.$e.count gt 0">
+            <set_value name="Globals.$want.{$kk}" exact="table[ $k = $q.$k, $c = @$q.$c, $m = @$q.$m, $from = $from, $at = player.age, $q = $q ]" />
+            <set_value name="Globals.$stats.$plansIn" operation="add" />
+          </do_if>
+          <do_if value="@$q.$abs == 1">
+            <set_value name="Globals.$abs.{$kk}" exact="table[ $k = $q.$k, $c = @$q.$c, $m = @$q.$m, $from = $from, $at = player.age, $w = if typeof @$q.$aw == datatype.list then $q.$aw else [], $mo = if @$q.$am then $q.$am else 0 ]" />
+            <set_value name="Globals.$stats.$absIn" operation="add" />
+          </do_if>
+          <do_if value="@$q.$dl == 1">
+            <do_if value="typeof @Globals.$dl.{$kk} != datatype.table">
+              <set_value name="Globals.$dl.{$kk}" exact="table[ $k = $q.$k, $c = @$q.$c, $m = @$q.$m, $from = $from, $at = player.age, $t = table[], $mo = 0 ]" />
+            </do_if>
+            <set_value name="$acc" exact="Globals.$dl.{$kk}" />
+            <run_actions ref="md.X4Online_Authority.Counts_In" result="$add">
+              <param name="l" value="if typeof @$q.$dw == datatype.list then $q.$dw else []" />
+              <param name="kind" value="'w'" />
+            </run_actions>
+            <do_for_each name="$ware" valuename="$n" in="$add">
+              <set_value name="$acc.$t.{$ware}" exact="(if $acc.$t.{$ware}? then $acc.$t.{$ware} else 0) + $n" />
+            </do_for_each>
+            <set_value name="$acc.$mo" exact="$acc.$mo + (if @$q.$dm then $q.$dm else 0)" />
+            <set_value name="Globals.$stats.$dlIn" operation="add" />
+          </do_if>
+          <run_actions ref="Host_Apply">
+            <param name="k" value="$q.$k" />
+          </run_actions>
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Host_Apply" purpose="run_actions">
+      <params>
+        <param name="k" />
+      </params>
+      <actions>
+        <set_value name="$kk" exact="'$' + $k" />
+        <set_value name="$src" exact="if Globals.$want.{$kk}? then Globals.$want.{$kk} else (if Globals.$abs.{$kk}? then Globals.$abs.{$kk} else @Globals.$dl.{$kk})" />
+        <do_if value="not $src">
+          <return value="false" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="$k" />
+          <param name="c" value="$src.$c" />
+          <param name="m" value="$src.$m" />
+        </run_actions>
+        <do_if value="not @$x.exists or not $x.isclass.station">
+          <return value="false" />
+        </do_if>
+        <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$os">
+          <param name="f" value="$x.owner" />
+        </run_actions>
+        <do_if value="$os le 1 or $os != $src.$from">
+          <return value="false" />
+        </do_if>
+        <do_if value="not @$x.buildstorage.exists and @$x.canhavebuildstorage">
+          <create_build_storage station="$x" />
+        </do_if>
+        <set_value name="$bs" exact="@$x.buildstorage" />
+        <do_if value="not @$bs.exists">
+          <do_if value="not @Globals.$probe.{$kk}.$nobs">
+            <run_actions ref="Note">
+              <param name="k" value="$k" />
+              <param name="what" value="'nobs'" />
+              <param name="text" value="'the copy %s has no build storage and none could be made (can have one: %s)'.[$x.knownname, @$x.canhavebuildstorage]" />
+            </run_actions>
+          </do_if>
+          <return value="false" />
+        </do_if>
+        <set_value name="$run" exact="@Globals.$runs.{$kk}" />
+        <do_if value="Globals.$abs.{$kk}?">
+          <do_if value="@$run.$state != 'built'">
+            <run_actions ref="Set_Store">
+              <param name="bs" value="$bs" />
+              <param name="w" value="Globals.$abs.{$kk}.$w" />
+              <param name="mo" value="Globals.$abs.{$kk}.$mo" />
+            </run_actions>
+            <do_if value="not @Globals.$probe.{$kk}.$abs">
+              <run_actions ref="Note">
+                <param name="k" value="$k" />
+                <param name="what" value="'abs'" />
+                <param name="text" value="'the copy %s build storage set to the joiner: %s, %s Cr'.[$x.knownname, Globals.$abs.{$kk}.$w, Globals.$abs.{$kk}.$mo]" />
+              </run_actions>
+            </do_if>
+          </do_if>
+          <remove_value name="Globals.$abs.{$kk}" />
+        </do_if>
+        <do_if value="Globals.$dl.{$kk}?">
+          <set_value name="$acc" exact="Globals.$dl.{$kk}" />
+          <do_for_each name="$ware" valuename="$n" in="$acc.$t">
+            <do_if value="$n gt 0">
+              <add_cargo object="$bs" ware="$ware" exact="$n" />
+            </do_if>
+          </do_for_each>
+          <do_if value="$acc.$mo ge 1">
+            <transfer_money from="faction.argon" to="$bs" amount="[($acc.$mo)Cr, faction.argon.money].min" />
+          </do_if>
+          <do_elseif value="$acc.$mo le -1">
+            <transfer_money from="$bs" to="faction.argon" amount="[(0 - $acc.$mo)Cr, $bs.money].min" />
+          </do_elseif>
+          <remove_value name="Globals.$dl.{$kk}" />
+        </do_if>
+        <do_if value="Globals.$want.{$kk}?">
+          <set_value name="$q" exact="Globals.$want.{$kk}.$q" />
+          <set_value name="$retry" exact="@$run.$state == 'failed' and player.age gt $run.$at + global.$X4O_Rate.$planRetry" />
+          <do_if value="$run and $run.$sig == $q.$sig and not $retry">
+            <remove_value name="Globals.$want.{$kk}" />
+          </do_if>
+          <do_elseif value="@$run.$state == 'writing'">
+          </do_elseif>
+          <do_elseif value="@$bs.builds.inprogress.count gt 0">
+          </do_elseif>
+          <do_else>
+            <set_value name="$qb" exact="[]" />
+            <append_list_elements name="$qb" other="$bs.builds.queued" />
+            <do_for_each name="$b" in="$qb">
+              <remove_build object="$bs" build="$b" />
+            </do_for_each>
+            <set_value name="Globals.$runs.{$kk}" exact="table[ $k = $k, $x = $x, $from = $os, $sig = $q.$sig, $e = $q.$e, $u = @$q.$u, $state = 'writing', $at = player.age, $route = '' ]" />
+            <do_if value="typeof @player.entity.$x4o_planw != datatype.list">
+              <set_value name="player.entity.$x4o_planw" exact="[]" />
+            </do_if>
+            <append_to_list name="player.entity.$x4o_planw" exact="table[ $k = $k, $sig = $q.$sig, $e = $q.$e ]" />
+            <raise_lua_event name="'X4Online.PlanWrite'" param="$k" />
+            <set_value name="Globals.$stats.$written" operation="add" />
+            <remove_value name="Globals.$want.{$kk}" />
+          </do_else>
+        </do_if>
+        <return value="true" />
+      </actions>
+    </library>
+
+    <cue name="On_Imported" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Plans'" control="'Imported'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$run" exact="@Globals.$runs.{'$' + $p.$k}" />
+        <do_if value="@$run.$state == 'writing' and $run.$sig == $p.$sig and @$run.$x.exists">
+          <set_value name="$x" exact="$run.$x" />
+          <set_value name="$bid" exact="null" />
+          <do_if value="$p.$ok == 1 and @$x.buildstorage.exists">
+            <add_build_to_expand_station object="$x.buildstorage" buildobject="$x" constructionplan="$p.$id" result="$bid" />
+          </do_if>
+          <run_actions ref="Builds_Of" result="$nb">
+            <param name="x" value="$x" />
+          </run_actions>
+          <run_actions ref="Note">
+            <param name="k" value="$p.$k" />
+            <param name="what" value="'import'" />
+            <param name="text" value="'plan %s imported %s (%s; file %s, valid %s); build by the plan ID: result %s, builds %s, planned %s'.[$p.$id, $p.$ok == 1, @$p.$why, @$p.$file, @$p.$valid, $bid, $nb, @$x.hasplannedconstruction]" />
+          </run_actions>
+          <do_if value="$nb gt 0">
+            <set_value name="$run.$state" exact="'built'" />
+            <set_value name="$run.$route" exact="'plan'" />
+            <set_value name="$run.$at" exact="player.age" />
+            <set_value name="Globals.$stats.$byPlan" operation="add" />
+            <run_actions ref="Note">
+              <param name="k" value="$p.$k" />
+              <param name="what" value="'route'" />
+              <param name="text" value="'plan file, %s builds'.[$nb]" />
+            </run_actions>
+            <run_actions ref="Check">
+              <param name="run" value="$run" />
+            </run_actions>
+          </do_if>
+          <do_else>
+            <run_actions ref="By_Sequence">
+              <param name="run" value="$run" />
+            </run_actions>
+          </do_else>
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="By_Sequence" purpose="run_actions">
+      <params>
+        <param name="run" />
+      </params>
+      <actions>
+        <set_value name="$x" exact="$run.$x" />
+        <set_value name="$macros" exact="[]" />
+        <set_value name="$connectors" exact="[]" />
+        <do_for_each name="$en" in="if typeof @$run.$e == datatype.list then $run.$e else []">
+          <do_if value="typeof $en == datatype.list and $en.count ge 12 and $en.{12} == 0">
+            <set_value name="$mm" exact="macro.{$en.{2}}" />
+            <do_if value="$mm and $mm.isclass.connectionmodule">
+              <append_to_list name="$connectors" exact="$mm" />
+            </do_if>
+            <do_elseif value="$mm">
+              <append_to_list name="$macros" exact="$mm" />
+            </do_elseif>
+          </do_if>
+        </do_for_each>
+        <set_value name="$seq" exact="null" />
+        <set_value name="$bid" exact="null" />
+        <do_if value="$macros.count gt 0 and @$x.buildstorage.exists">
+          <do_if value="@$x.plannedconstruction.sequence.count gt 0">
+            <create_construction_sequence station="$x" base="$x.plannedconstruction.sequence" macros="$macros" connectors="$connectors">
+              <immediate result="$seq" />
+            </create_construction_sequence>
+          </do_if>
+          <do_else>
+            <create_construction_sequence station="$x" macros="$macros" connectors="$connectors">
+              <immediate result="$seq" />
+            </create_construction_sequence>
+          </do_else>
+          <do_if value="$seq">
+            <add_build_to_expand_station object="$x.buildstorage" buildobject="$x" constructionplan="$seq" result="$bid" />
+          </do_if>
+        </do_if>
+        <run_actions ref="Builds_Of" result="$nb">
+          <param name="x" value="$x" />
+        </run_actions>
+        <set_value name="$run.$route" exact="'sequence'" />
+        <set_value name="$run.$state" exact="if $nb gt 0 then 'built' else 'failed'" />
+        <set_value name="$run.$at" exact="player.age" />
+        <do_if value="$nb gt 0">
+          <set_value name="Globals.$stats.$bySeq" operation="add" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$stats.$failed" operation="add" />
+        </do_else>
+        <run_actions ref="Note">
+          <param name="k" value="$run.$k" />
+          <param name="what" value="'route'" />
+          <param name="text" value="'construction sequence: %s modules, %s connectors, sequence %s, result %s, builds %s'.[$macros.count, $connectors.count, $seq != null, $bid, $nb]" />
+        </run_actions>
+      </actions>
+    </library>
+
+    <library name="Check" purpose="run_actions">
+      <params>
+        <param name="run" />
+      </params>
+      <actions>
+        <do_if value="typeof @player.entity.$x4o_plancheck != datatype.list">
+          <set_value name="player.entity.$x4o_plancheck" exact="[]" />
+        </do_if>
+        <append_to_list name="player.entity.$x4o_plancheck" exact="table[ $x = $run.$x, $k = $run.$k ]" />
+        <raise_lua_event name="'X4Online.PlanCheck'" param="$run.$k" />
+      </actions>
+    </library>
+
+    <cue name="Host_Feed" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' and typeof @Globals.$runs == datatype.table" />
+      </conditions>
+      <actions>
+        <set_value name="$keys" exact="table[]" />
+        <do_for_each name="$kk" in="Globals.$want.keys.list">
+          <set_value name="$v" exact="Globals.$want.{$kk}" />
+          <set_value name="$keys.{$kk}" exact="$v.$k" />
+          <do_if value="player.age gt $v.$at + global.$X4O_Rate.$planRecordKeep">
+            <remove_value name="Globals.$want.{$kk}" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$kk" in="Globals.$abs.keys.list">
+          <set_value name="$v" exact="Globals.$abs.{$kk}" />
+          <set_value name="$keys.{$kk}" exact="$v.$k" />
+          <do_if value="player.age gt $v.$at + global.$X4O_Rate.$planRecordKeep">
+            <remove_value name="Globals.$abs.{$kk}" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$kk" in="Globals.$dl.keys.list">
+          <set_value name="$v" exact="Globals.$dl.{$kk}" />
+          <set_value name="$keys.{$kk}" exact="$v.$k" />
+          <do_if value="player.age gt $v.$at + global.$X4O_Rate.$planAddKeep">
+            <remove_value name="Globals.$dl.{$kk}" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$kk" valuename="$k" in="$keys">
+          <run_actions ref="Host_Apply">
+            <param name="k" value="$k" />
+          </run_actions>
+        </do_for_each>
+        <do_for_each name="$kk" in="Globals.$runs.keys.list">
+          <set_value name="$run" exact="Globals.$runs.{$kk}" />
+          <do_if value="not @$run.$x.exists">
+            <remove_value name="Globals.$runs.{$kk}" />
+          </do_if>
+          <do_elseif value="$run.$state == 'writing' and player.age gt $run.$at + global.$X4O_Rate.$planImportWait">
+            <run_actions ref="Note">
+              <param name="k" value="$run.$k" />
+              <param name="what" value="'import'" />
+              <param name="text" value="'no import answer in 20 s'" />
+            </run_actions>
+            <run_actions ref="By_Sequence">
+              <param name="run" value="$run" />
+            </run_actions>
+          </do_elseif>
+          <do_elseif value="$run.$state == 'built'">
+            <set_value name="$x" exact="$run.$x" />
+            <run_actions ref="Store_Of" result="$now">
+              <param name="bs" value="@$x.buildstorage" />
+            </run_actions>
+            <set_value name="$lay" exact="[]" />
+            <do_for_each name="$md" in="$x.modules.all.list">
+              <do_if value="$md.isoperational">
+                <create_position name="$mp" space="$x" object="$md" />
+                <set_value name="$mr" exact="$md.rotation" />
+                <append_to_list name="$lay" exact="[$md.macro.id, ($mp.x / 1m)i, ($mp.y / 1m)i, ($mp.z / 1m)i, ($mr.yaw / 1deg)i, ($mr.pitch / 1deg)i, ($mr.roll / 1deg)i]" />
+              </do_if>
+            </do_for_each>
+            <run_actions ref="Builds_Of" result="$nb">
+              <param name="x" value="$x" />
+            </run_actions>
+            <run_actions ref="md.X4Online_State.Text_Of" result="$fsig">
+              <param name="v" value="[$now.$l, $now.$mo, $lay.count, $nb]" />
+            </run_actions>
+            <do_if value="@$run.$fsig != $fsig or player.age ge (if $run.$fat? then $run.$fat else 0s) + global.$X4O_Rate.$planFeedResend">
+              <set_value name="$run.$fsig" exact="$fsig" />
+              <set_value name="$run.$fat" exact="player.age" />
+              <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $run.$from, $channel = 'stb', $data = table[ $k = $run.$k, $c = $x.idcode, $m = $x.macro.id, $w = $now.$l, $mo = $now.$mo, $lay = $lay, $nb = $nb ] ]" />
+              <set_value name="Globals.$stats.$feedOut" operation="add" />
+              <do_if value="Globals.$stats.$feedOut le 3">
+                <debug_text text="'[X4Online] plans: build storage of %s fed to slot %s: %s, %s builds'.[$run.$k, $run.$from, $now.$l, $nb]" filter="general" />
+              </do_if>
+            </do_if>
+          </do_elseif>
+        </do_for_each>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

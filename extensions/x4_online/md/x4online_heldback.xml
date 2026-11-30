@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_HeldBack" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="On_Slot_Cleared" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online_Slots.Slot_Cleared" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="typeof @Globals.$missions == datatype.table and Globals.$missions.{'$' + event.param}?">
+          <remove_value name="Globals.$missions.{'$' + event.param}" />
+        </do_if>
+        <do_if value="typeof @Globals.$told == datatype.table and Globals.$told.{'$' + event.param}?">
+          <remove_value name="Globals.$told.{'$' + event.param}" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$stats != datatype.table">
+          <set_value name="Globals.$stats" exact="table[ $explained = 0, $sent = 0, $got = 0 ]" />
+        </do_if>
+        <do_if value="typeof @Globals.$missions != datatype.table">
+          <set_value name="Globals.$missions" exact="table[]" />
+        </do_if>
+        <do_if value="typeof @Globals.$told != datatype.table">
+          <set_value name="Globals.$told" exact="table[]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$explained" exact="false" />
+        <remove_value name="Globals.$last" />
+        <remove_value name="Globals.$sentAt" />
+        <set_value name="Globals.$stats" exact="table[ $explained = 0, $sent = 0, $got = 0 ]" />
+      </actions>
+    </cue>
+
+    <cue name="Explain" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and not @Globals.$explained" />
+      </conditions>
+      <delay exact="5s" />
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$explained" exact="true" />
+        <set_value name="$sk" exact="'$' + md.X4Online.Globals.$slot" />
+        <run_actions ref="md.X4Online_Rules.Host_Slot" result="$host" />
+        <set_value name="Globals.$stats.$toldBefore" exact="Globals.$told.{$sk}? == true" />
+        <do_if value="not Globals.$told.{$sk}?">
+          <set_value name="$text" exact="'In this session the stories, the guild and war missions and the headquarters story are the host\'s: they go on in the host\'s game and are not offered to you here. Every other mission you accept is your own, until you leave the session.'" />
+          <show_notification text="'X4 Online\n' + $text" priority="1" />
+          <write_to_logbook category="general" title="'X4 Online'" text="$text" />
+          <set_value name="Globals.$told.{$sk}" exact="true" />
+          <set_value name="Globals.$stats.$explained" operation="add" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'hbt', $data = table[] ]" />
+        </do_if>
+        <set_value name="$had" exact="@Globals.$missions.{$sk}.$l" />
+        <set_value name="Globals.$stats.$dropped" exact="[]" />
+        <do_if value="typeof $had == datatype.list and $had.count gt 0">
+          <set_value name="$names" exact="''" />
+          <do_for_each name="$m" in="$had">
+            <set_value name="$names" exact="if $names == '' then $m else $names + ', ' + $m" />
+          </do_for_each>
+          <set_value name="$text" exact="'Your missions ended when you left the session: %s.'.[$names]" />
+          <show_notification text="'X4 Online\n' + $text" priority="1" />
+          <write_to_logbook category="missions" title="'X4 Online'" text="$text" />
+          <set_value name="Globals.$stats.$dropped" exact="$had.clone" />
+        </do_if>
+        <debug_text text="'[X4Online] held back: explained (first join %s), %s missions of the last visit named'.[not Globals.$stats.$toldBefore, Globals.$stats.$dropped.count]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Mission_Tick" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$explained and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot" />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.ListMissions'" />
+      </actions>
+    </cue>
+
+    <cue name="On_Missions" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_HeldBack'" control="'Missions'" />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$now" exact="[]" />
+        <do_if value="typeof $p == datatype.table and (typeof @$p.$n).isnumeric and @$p.$n gt 0">
+          <do_all exact="$p.$n" counter="$i">
+            <set_value name="$m" exact="@$p.{'$m' + $i}" />
+            <do_if value="$m and $m != ''">
+              <append_to_list name="$now" exact="$m" />
+            </do_if>
+          </do_all>
+        </do_if>
+        <set_value name="$last" exact="@Globals.$last" />
+        <set_value name="$changed" exact="typeof $last != datatype.list or $last.count != $now.count" />
+        <do_if value="not $changed">
+          <do_for_each name="$m" in="$now" counter="$i">
+            <do_if value="$last.{$i} != $m">
+              <set_value name="$changed" exact="true" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$changed or @Globals.$sentAt lt @global.$X4O_ResendAt">
+          <set_value name="Globals.$sentAt" exact="player.age" />
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$host" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'hmn', $data = table[ $l = $now ] ]" />
+          <set_value name="Globals.$stats.$sent" operation="add" />
+        </do_if>
+        <set_value name="Globals.$last" exact="$now" />
+      </actions>
+    </cue>
+
+    <cue name="On_Hmn" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hmn' and @md.X4Online.Globals.$role == 'host' and @event.param.$from gt 1" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$l" exact="if typeof @event.param.$data.$l == datatype.list then event.param.$data.$l else []" />
+        <set_value name="Globals.$missions.{'$' + event.param.$from}" exact="table[ $l = $l, $at = player.age ]" />
+        <set_value name="Globals.$stats.$got" operation="add" />
+      </actions>
+    </cue>
+
+    <cue name="On_Hbt" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hbt' and @md.X4Online.Globals.$role == 'host' and @event.param.$from gt 1" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$told.{'$' + event.param.$from}" exact="true" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

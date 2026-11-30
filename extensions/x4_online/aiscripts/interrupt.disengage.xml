@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/conditions[1]/check_any[1]/check_all[6]/check_value[3][@value='not this.isplayerowned or @this.object.order.$internalorder']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or @this.object.order.$internalorder</replace>
+</diff>

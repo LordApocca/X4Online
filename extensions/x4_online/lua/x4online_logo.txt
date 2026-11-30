@@ -1,0 +1,110 @@
+if X4ONLINE_LOGO_LOADED then return end
+X4ONLINE_LOGO_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+local C = ffi.C
+for _, d in ipairs({
+  "typedef struct { const char* file; const char* icon; bool ispersonal; } UILogo;",
+  "UILogo GetCurrentPlayerLogo(void);",
+  "uint32_t GetNumPlayerLogos(bool includestandard, bool includecustom);",
+  "uint32_t GetPlayerLogos(UILogo* result, uint32_t resultlen, bool includestandard, bool includecustom);",
+  "void SetPlayerLogo(UILogo logo);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local L = { want = nil, at = nil, last = nil }
+X4OnlineLogo = L
+
+X.rates = X.rates or function(R)
+  local now = type(getElapsedTime) == "function" and getElapsedTime() or 0
+  if now < (R.__at or 0) then return end
+  R.__at = now + 1
+  local ok, t = pcall(function() return GetNPCBlackboard(X.playerEntity(), "$x4o_rates") end)
+  if not ok or type(t) ~= "table" then return end
+  for k in pairs(R) do
+    if k ~= "__at" then
+      local v = t["$" .. k]
+      if v == nil then v = t[k] end
+      if type(v) == "number" then R[k] = v end
+    end
+  end
+  return true
+end
+L.R = { logoApplyWait = 5, logoSettle = 30, logoRead = 2 }
+
+local function log(s) DebugError("[X4Online] logo: " .. s) end
+
+X.on("logo", function(body)
+  local n = tonumber(body)
+  if n and n >= 1 and n <= 64 then
+    L.want, L.at = n, nil
+  end
+end)
+
+RegisterEvent("X4Online.Logo", function(_, n)
+  n = tonumber(n)
+  if n and n >= 1 and n <= 64 then
+    L.want, L.at = n, nil
+  end
+end)
+
+local function apply(n)
+  local want = string.format("playerlogo_%02d", n)
+  local count = C.GetNumPlayerLogos(true, false)
+  if count == 0 then return "the game lists no standard logos" end
+  local buf = ffi.new("UILogo[?]", count)
+  count = C.GetPlayerLogos(buf, count, true, false)
+  for i = 0, count - 1 do
+    local file, icon = ffi.string(buf[i].file), ffi.string(buf[i].icon)
+    if file:find(want, 1, true) or icon:find(want, 1, true) then
+      local cur = C.GetCurrentPlayerLogo()
+      if ffi.string(cur.icon) == icon and not cur.ispersonal then return "already " .. icon end
+      C.SetPlayerLogo(buf[i])
+      return "set " .. icon
+    end
+  end
+  return "no standard logo " .. want .. " among " .. tonumber(count)
+end
+
+local function current()
+  local cur = C.GetCurrentPlayerLogo()
+  if cur.ispersonal then return 0 end
+  local s = ffi.string(cur.icon) .. " " .. ffi.string(cur.file)
+  return tonumber(s:match("playerlogo_(%d+)")) or 0
+end
+
+X.onFrame(function(t)
+  if not X.gameLoaded then return end
+  if not (X.session and X.session.role and X.session.role ~= "none") then return end
+  L.since = L.since or t
+  X.rates(L.R)
+  if L.want then
+    L.at = L.at or t
+    if t - L.at < L.R.logoApplyWait then return end
+    local n = L.want
+    L.want = nil
+    local ok, r = pcall(apply, n)
+    L.last = ok and r or ("failed: " .. tostring(r))
+    L.settled = true
+    log("logo " .. n .. ": " .. L.last)
+  end
+  if not L.settled and (X.session.role == "host" or L.last) then L.settled = true end
+  if not L.settled and t - L.since >= L.R.logoSettle and t >= (L.readAt or 0) then
+    L.readAt = t + L.R.logoRead
+    local okb, b = pcall(current)
+    if L.base == nil then L.base = okb and b or 0
+    elseif okb and b ~= L.base then L.settled = true end
+  end
+  if not L.settled or t < (L.readAt or 0) then return end
+  L.readAt = t + L.R.logoRead
+  local ok, n = pcall(current)
+  if ok then pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_logo", n) end
+end)
+
+RegisterEvent("X4Online.Hello", function()
+  L.settled, L.since, L.base, L.readAt, L.last = false, nil, nil, nil, nil
+end)
+
+log("loaded")

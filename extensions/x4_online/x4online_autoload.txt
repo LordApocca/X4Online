@@ -1,0 +1,31 @@
+local ffi = require("ffi")
+do
+  if not ffi.x4oCdefOnce then
+    local raw, done = ffi.cdef, {}
+    ffi.cdef = function(d, ...)
+      if type(d) ~= "string" or select("#", ...) > 0 then return raw(d, ...) end
+      if done[d] then return end
+      local ok, e = pcall(raw, d)
+      if ok or tostring(e):find("redefine", 1, true) then done[d] = true end
+      if not ok then error(e, 2) end
+    end
+    ffi.x4oCdefOnce = true
+  end
+end
+MPT_F21_VIA = "autoload"
+require("extensions.x4_online.lua.x4online_boot")
+require("extensions.x4_online.lua.x4online_puppets")
+require("extensions.x4_online.lua.x4online_rules")
+require("extensions.x4_online.lua.x4online_pause")
+require("extensions.x4_online.lua.x4online_join")
+require("extensions.x4_online.lua.x4online_slots")
+require("extensions.x4_online.lua.x4online_menu")
+require("extensions.x4_online.lua.x4online_logo")
+require("extensions.x4_online.lua.x4online_details")
+require("extensions.x4_online.lua.x4online_universe")
+require("extensions.x4_online.lua.x4online_txlog")
+require("extensions.x4_online.lua.x4online_crew")
+require("extensions.x4_online.lua.x4online_settings")
+require("extensions.x4_online.lua.x4online_stationset")
+require("extensions.x4_online.lua.x4online_plans")
+require("extensions.x4_online.lua.x4online_avatars")

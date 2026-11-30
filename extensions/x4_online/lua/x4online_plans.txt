@@ -1,0 +1,262 @@
+if X4ONLINE_PLANS_LOADED then return end
+X4ONLINE_PLANS_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+for _, d in ipairs({
+  "typedef uint64_t UniverseID;",
+  "typedef struct { float x; float y; float z; float yaw; float pitch; float roll; } UIPosRot;",
+  "typedef struct { size_t idx; const char* macroid; UniverseID componentid; UIPosRot offset; const char* connectionid; size_t predecessoridx; const char* predecessorconnectionid; bool isfixed; } UIConstructionPlanEntry;",
+  "typedef struct { const char* name; const char* id; const char* source; bool deleteable; } UIConstructionPlan;",
+  "typedef struct { const char* filename; const char* name; const char* id; } UIConstructionPlanInfo;",
+  "size_t GetNumPlannedStationModules(UniverseID defensibleid, bool includeall);",
+  "size_t GetPlannedStationModules(UIConstructionPlanEntry* result, uint32_t resultlen, UniverseID defensibleid, bool includeall);",
+  "uint32_t GetNumConstructionPlans(void);",
+  "uint32_t GetConstructionPlans(UIConstructionPlan* result, uint32_t resultlen);",
+  "uint32_t GetNumImportableConstructionPlans();",
+  "uint32_t GetImportableConstructionPlans(UIConstructionPlanInfo* result, uint32_t resultlen);",
+  "void ImportMapConstructionPlan(const char* filename, const char* id);",
+  "bool RemoveConstructionPlan(const char* source, const char* id);",
+  "bool IsConstructionPlanValid(const char* constructionplanid, uint32_t* numinvalidpatches);",
+}) do pcall(ffi.cdef, d) end
+local C = ffi.C
+
+local T = { sent = {}, wait = {}, plans = {}, stats = { scans = 0, read = 0, sent = 0, written = 0, imported = 0, failed = 0, checked = 0 } }
+X4OnlinePlans = T
+
+X.rates = X.rates or function(R)
+  local now = type(getElapsedTime) == "function" and getElapsedTime() or 0
+  if now < (R.__at or 0) then return end
+  R.__at = now + 1
+  local ok, t = pcall(function() return GetNPCBlackboard(X.playerEntity(), "$x4o_rates") end)
+  if not ok or type(t) ~= "table" then return end
+  for k in pairs(R) do
+    if k ~= "__at" then
+      local v = t["$" .. k]
+      if v == nil then v = t[k] end
+      if type(v) == "number" then R[k] = v end
+    end
+  end
+  return true
+end
+T.R = { planResend = 30 }
+
+local function f(r, k)
+  if type(r) ~= "table" then return nil end
+  local v = r[k]
+  if v == nil then v = r["$" .. k] end
+  return v
+end
+
+local function id64(c)
+  if c == nil or c == 0 then return 0 end
+  local ok, v = pcall(ConvertStringTo64Bit, tostring(c))
+  return ok and v or 0
+end
+
+local function say(s) DebugError("[X4Online] plans: " .. tostring(s)) end
+
+local function str(p) return p ~= nil and ffi.string(p) or "" end
+
+local function r2(x) return math.floor((tonumber(x) or 0) * 100 + 0.5) / 100 end
+
+local function entriesOf(st)
+  local n = tonumber(C.GetNumPlannedStationModules(st, true)) or 0
+  local out, raw = {}, {}
+  if n <= 0 then return out, raw end
+  local buf = ffi.new("UIConstructionPlanEntry[?]", n)
+  n = tonumber(C.GetPlannedStationModules(buf, n, st, true)) or 0
+  for i = 0, n - 1 do
+    local e = buf[i]
+    local o = e.offset
+    local built = (e.componentid ~= 0) and 1 or 0
+    out[#out + 1] = { tonumber(e.idx), str(e.macroid), str(e.connectionid), tonumber(e.predecessoridx), str(e.predecessorconnectionid),
+      r2(o.x), r2(o.y), r2(o.z), r2(o.yaw), r2(o.pitch), r2(o.roll), built }
+    if i < 3 then raw[#raw + 1] = string.format("[%s %s pred %s %s off %.1f %.1f %.1f rot %.3f %.3f %.3f built %d]", tostring(e.idx),
+      str(e.macroid), tostring(e.predecessoridx), str(e.predecessorconnectionid), o.x, o.y, o.z, o.yaw, o.pitch, o.roll, built) end
+  end
+  return out, raw
+end
+
+local function sigOf(es)
+  local parts = {}
+  for _, e in ipairs(es) do parts[#parts + 1] = table.concat({ e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11] }, ",") end
+  return table.concat(parts, ";")
+end
+
+RegisterEvent("X4Online.PlanScan", function()
+  local list = X.drain("$x4o_planq")
+  if not (X.session and X.session.role == "joiner") then return end
+  T.stats.scans = T.stats.scans + 1
+  X.rates(T.R)
+  local now = getElapsedTime()
+  for _, r in ipairs(list) do
+    local st, k = id64(f(r, "s")), tostring(f(r, "k") or "")
+    if st ~= 0 and k ~= "" then
+      local ok, es, raw = pcall(entriesOf, st)
+      if not ok then
+        say("reading the plan of " .. k .. " failed: " .. tostring(es))
+      else
+        T.stats.read = T.stats.read + 1
+        local u = 0
+        for _, e in ipairs(es) do if e[12] == 0 then u = u + 1 end end
+        local sig = sigOf(es)
+        local last = T.sent[k]
+        if u > 0 and (not last or last.sig ~= sig or now - last.at >= T.R.planResend) then
+          X.netSendRecord(1, "stp", { k = k, c = tostring(f(r, "c") or ""), m = tostring(f(r, "m") or ""), sig = sig, u = u, e = es })
+          T.stats.sent = T.stats.sent + 1
+          if not last or last.sig ~= sig then
+            local text = string.format("J1 probe read %s: %d entries, %d to build; first %s", k, #es, u, table.concat(raw, " "))
+            say(text)
+            AddUITriggeredEvent("X4Online_Plans", "Probe", { k = k, what = "read", text = text })
+          end
+          T.sent[k] = { sig = sig, at = now }
+        end
+      end
+    end
+  end
+end)
+
+local function rotDeg(es)
+  local big = false
+  for _, e in ipairs(es) do
+    for j = 9, 11 do if math.abs(tonumber(e[j]) or 0) > 6.3 then big = true end end
+  end
+  return big and function(a) return a end or function(a) return math.deg(a) end
+end
+
+local function xmlOf(id, es)
+  local deg = rotDeg(es)
+  local n = #es
+  local lines = { '<?xml version="1.0" encoding="UTF-8"?>', "<plans>", string.format('  <plan id="%s" name="X4 Online %s" description="">', id, id) }
+  for i, e in ipairs(es) do
+    local mac, con, pidx, pcon = tostring(e[2] or ""), tostring(e[3] or ""), tonumber(e[4]) or -1, tostring(e[5] or "")
+    local head = string.format('    <entry index="%d" macro="%s"', i, mac)
+    if con ~= "" then head = head .. string.format(' connection="%s"', con) end
+    lines[#lines + 1] = head .. ">"
+    if pcon ~= "" and pidx >= 0 and pidx < n then
+      lines[#lines + 1] = string.format('      <predecessor index="%d" connection="%s"/>', pidx + 1, pcon)
+    end
+    lines[#lines + 1] = "      <offset>"
+    lines[#lines + 1] = string.format('        <position x="%.3f" y="%.3f" z="%.3f"/>', tonumber(e[6]) or 0, tonumber(e[7]) or 0, tonumber(e[8]) or 0)
+    lines[#lines + 1] = string.format('        <rotation yaw="%.5f" pitch="%.5f" roll="%.5f"/>', deg(tonumber(e[9]) or 0), deg(tonumber(e[10]) or 0), deg(tonumber(e[11]) or 0))
+    lines[#lines + 1] = "      </offset>"
+    lines[#lines + 1] = "    </entry>"
+  end
+  lines[#lines + 1] = "  </plan>"
+  lines[#lines + 1] = "</plans>"
+  return table.concat(lines, "\n")
+end
+
+local function planListed(id)
+  local n = C.GetNumConstructionPlans()
+  if n == 0 then return false end
+  local buf = ffi.new("UIConstructionPlan[?]", n)
+  n = C.GetConstructionPlans(buf, n)
+  for i = 0, n - 1 do
+    if str(buf[i].id) == id then return true end
+  end
+  return false
+end
+
+local function import(id)
+  local n = C.GetNumImportableConstructionPlans()
+  local file
+  if n > 0 then
+    local buf = ffi.new("UIConstructionPlanInfo[?]", n)
+    n = C.GetImportableConstructionPlans(buf, n)
+    for i = 0, n - 1 do
+      if str(buf[i].id) == id then file = str(buf[i].filename) end
+    end
+  end
+  if not file then return false, "not among the " .. tostring(n) .. " importable plans" end
+  if planListed(id) then C.RemoveConstructionPlan("local", id) end
+  C.ImportMapConstructionPlan((file:gsub("[^%w_%-%() ]", "_")), id)
+  if not planListed(id) then return false, "the import of " .. file .. " left no plan " .. id end
+  local bad = ffi.new("uint32_t[1]", 0)
+  local valid = C.IsConstructionPlanValid(id, bad)
+  return true, file, valid and 1 or 0
+end
+
+local function answer(w, ok, why, extra)
+  local v = { k = w.k, id = w.id, sig = w.sig, ok = ok and 1 or 0, why = tostring(why or "") }
+  for key, val in pairs(extra or {}) do v[key] = val end
+  AddUITriggeredEvent("X4Online_Plans", "Imported", v)
+end
+
+RegisterEvent("X4Online.PlanWrite", function()
+  local list = X.drain("$x4o_planw")
+  for _, r in ipairs(list) do
+    local k, sig, es = tostring(f(r, "k") or ""), tostring(f(r, "sig") or ""), f(r, "e")
+    if k ~= "" and type(es) == "table" then
+      local id = "x4o_" .. k:gsub("[^%w_]", "_")
+      local w = { k = k, id = id, sig = sig, at = getElapsedTime() }
+      T.plans[k] = es
+      local ok, xml = pcall(xmlOf, id, es)
+      if not ok then
+        answer(w, false, "the plan file could not be made: " .. tostring(xml))
+      elseif not X.send("game|plan|" .. id .. "|" .. xml) then
+        answer(w, false, "the app is not connected")
+      else
+        T.wait[id] = w
+        T.stats.written = T.stats.written + 1
+      end
+    end
+  end
+end)
+
+X.on("plan", function(body)
+  local id, res, why = body:match("^([^|]*)|([^|]*)|?(.*)$")
+  local w = id and T.wait[id]
+  if not w then return end
+  T.wait[id] = nil
+  if res ~= "ok" then
+    T.stats.failed = T.stats.failed + 1
+    answer(w, false, "the app: " .. tostring(why))
+    return
+  end
+  local ok, a, b, c = pcall(import, id)
+  if ok and a then
+    T.stats.imported = T.stats.imported + 1
+    say(string.format("J1 probe import %s: file %s, valid %s", id, tostring(b), tostring(c)))
+    answer(w, true, "", { file = tostring(b), valid = c })
+  else
+    T.stats.failed = T.stats.failed + 1
+    answer(w, false, ok and b or a)
+  end
+end)
+
+RegisterEvent("X4Online.PlanCheck", function()
+  local list = X.drain("$x4o_plancheck")
+  for _, r in ipairs(list) do
+    local st, k = id64(f(r, "x")), tostring(f(r, "k") or "")
+    local sent = T.plans[k]
+    if st ~= 0 and type(sent) == "table" then
+      local ok, here = pcall(entriesOf, st)
+      if ok then
+        T.stats.checked = T.stats.checked + 1
+        local used, matched, worst = {}, 0, 0
+        for _, e in ipairs(sent) do
+          local best, bi = nil, nil
+          for j, h in ipairs(here) do
+            if not used[j] and h[2] == e[2] then
+              local dx, dy, dz = h[6] - (tonumber(e[6]) or 0), h[7] - (tonumber(e[7]) or 0), h[8] - (tonumber(e[8]) or 0)
+              local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+              if not best or d < best then best, bi = d, j end
+            end
+          end
+          if bi and best <= 20 then
+            used[bi] = true
+            matched = matched + 1
+            if best > worst then worst = best end
+          end
+        end
+        local text = string.format("J1 probe positions %s: sent %d, planned here %d, %d at their place (largest gap %.1f m)", k, #sent, #here, matched, worst)
+        say(text)
+        AddUITriggeredEvent("X4Online_Plans", "Probe", { k = k, what = "pos", text = text, sent = #sent, here = #here, matched = matched })
+      else
+        say("reading the plan of the copy " .. k .. " failed: " .. tostring(here))
+      end
+    end
+  end
+end)

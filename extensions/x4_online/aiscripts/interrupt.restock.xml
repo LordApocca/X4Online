@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/set_value[3][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[1]/do_if[1]/do_if[3]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[1]/do_if[1]/do_if[3]/do_else[1]/find_station[1][@knownto='if $isplayerowned then faction.player else null']/@knownto">if this.isplayerowned then faction.player else null</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[2]/do_if[1][@value='not @$onlyuseresupplierships and (@$resupplystations_interrupt.count lt 1) and not this.isplayerowned']/@value">not @$onlyuseresupplierships and (@$resupplystations_interrupt.count lt 1) and not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[2]/do_if[1]/find_station[1][@knownto='if $isplayerowned then faction.player else null']/@knownto">if this.isplayerowned then faction.player else null</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[3]/do_if[1][@value='not @$onlyuseresupplierships and (@$resupplystations_interrupt.count lt 1) and not this.isplayerowned']/@value">not @$onlyuseresupplierships and (@$resupplystations_interrupt.count lt 1) and not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[3]/do_if[1]/do_for_each[1]/do_if[1]/find_station[1][@knownto='if $isplayerowned then faction.player else null']/@knownto">if this.isplayerowned then faction.player else null</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_all[1]/do_elseif[5]/do_if[1]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_all[1]/do_if[7]/do_if[1][@value='this.isplayerowned or @$onlyuseresupplierships']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or @$onlyuseresupplierships</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_if[3]/do_if[1]/do_if[4]/do_if[4]/do_if[1]/do_all[1]/do_if[1]/do_if[1][@value='not this.isplayerowned and $destination_station_interrupt.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and $destination_station_interrupt.isplayerowned</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_if[3]/do_if[1]/do_if[4]/do_if[4]/do_if[1]/do_all[1]/do_elseif[1]/do_if[1][@value='not this.isplayerowned and $destination_station_interrupt.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and $destination_station_interrupt.isplayerowned</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_if[3]/do_if[1]/do_if[4]/do_if[4]/do_if[3]/do_all[1]/do_if[1]/do_if[1][@value='not this.isplayerowned and $destination_station_interrupt.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and $destination_station_interrupt.isplayerowned</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_if[3]/do_if[1]/do_if[4]/do_if[4]/do_if[3]/do_all[1]/do_elseif[1]/do_if[1][@value='not this.isplayerowned and $destination_station_interrupt.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and $destination_station_interrupt.isplayerowned</replace>
+  <add sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[3]/do_if[2]/evaluate_unit_storage[1][@level='$loadoutlevel_interrupt']" pos="after">
+    <do_if value="@global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0 and global.$X4O_UnitWant? and global.$X4O_UnitWant.{this.assignedcontrolled}?">
+      <set_value name="$output_unitamounts_interrupt" exact="[]" />
+      <set_value name="$output_unitmacros_interrupt" exact="[]" />
+      <do_for_each name="$x4o_unitmacro" valuename="$x4o_unitamount" in="global.$X4O_UnitWant.{this.assignedcontrolled}">
+        <append_to_list name="$output_unitmacros_interrupt" exact="$x4o_unitmacro" />
+        <append_to_list name="$output_unitamounts_interrupt" exact="$x4o_unitamount" />
+      </do_for_each>
+      <debug_text text="'%1 (%2) uses the unit wishes of its player: %3'.[this.ship.knownname, this.ship, global.$X4O_UnitWant.{this.assignedcontrolled}]" chance="$debugchance_interrupt" />
+    </do_if>
+  </add>
+  <add sel="/aiscript[1]/interrupts[1]/library[1]/actions[1]/do_if[2]/do_if[5]/do_if[6]/do_if[3]/do_if[1]/do_if[4]/do_if[4]/do_if[4][@value='@$removedunits.keys.count']" pos="before">
+    <do_if value="@global.$X4O_SlotFac.indexof.{this.owner} gt 0 and @$unittable_interrupt.keys.count and not $destination_station_interrupt.isplayerowned">
+      <set_value name="$x4o_unitprice" exact="0Cr" />
+      <set_value name="$x4o_unitcount" exact="0" />
+      <do_for_each name="$x4o_unitkey" valuename="$x4o_unitamount" in="$unittable_interrupt">
+        <set_value name="$x4o_unitware" exact="if typeof $x4o_unitkey == datatype.ware then $x4o_unitkey else @$x4o_unitkey.ware" />
+        <do_if value="$x4o_unitware and $x4o_unitamount gt 0">
+          <set_value name="$x4o_unitprice" operation="add" exact="$destination_station_interrupt.buildprice.{$x4o_unitware} * $x4o_unitamount" />
+          <set_value name="$x4o_unitcount" operation="add" exact="$x4o_unitamount" />
+        </do_if>
+      </do_for_each>
+      <do_if value="this.owner.money lt $x4o_unitprice">
+        <debug_text text="'%1 (%2) can not afford %3 units at %4 (%5 of %6 Cr): no units'.[this.ship.knownname, this.ship, $x4o_unitcount, $destination_station_interrupt.knownname, this.owner.money, $x4o_unitprice]" chance="$debugchance_interrupt" />
+        <clear_table table="$unittable_interrupt" />
+      </do_if>
+      <do_else>
+        <do_if value="not global.$X4O_RestockPay?">
+          <set_value name="global.$X4O_RestockPay" exact="table[]" />
+        </do_if>
+        <set_value name="global.$X4O_RestockPay.{this.ship}" exact="table[ $st = $destination_station_interrupt, $price = $x4o_unitprice, $before = this.ship.units.count, $add = $x4o_unitcount, $at = player.age ]" />
+        <debug_text text="'%1 (%2) restocks %3 units at %4 for %5 Cr, charged when aboard'.[this.ship.knownname, this.ship, $x4o_unitcount, $destination_station_interrupt.knownname, $x4o_unitprice]" chance="$debugchance_interrupt" />
+      </do_else>
+      <remove_value name="$x4o_unitware" />
+      <remove_value name="$x4o_unitkey" />
+      <remove_value name="$x4o_unitamount" />
+      <remove_value name="$x4o_unitprice" />
+      <remove_value name="$x4o_unitcount" />
+    </do_if>
+  </add>
+</diff>

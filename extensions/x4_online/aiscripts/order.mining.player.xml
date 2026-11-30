@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/do_if[2][@value='this.isplayerowned and not this.isclass.computer']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not this.isclass.computer</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/do_if[2]/do_if[1]/do_if[1]/run_script[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/do_if[2]/do_elseif[1]/run_script[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/do_if[2]/write_to_logbook[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[6]/do_if[2]/write_to_logbook[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.assignedcontrolled, $kind = 'log', $cat = 'general', $title = $infomining, $text = {1016, 93}.[this.assignedcontrolled.knownname, this.assignedcontrolled.idcode, $destination.{1}.knownname] ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+</diff>

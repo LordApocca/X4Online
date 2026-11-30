@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[2][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[3]/do_if[1]/do_elseif[1]/create_order[1]/param[3][@value=&quot;not this.isplayerowned or ($response == 'distract')&quot;]/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or ($response == 'distract')</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[3]/do_elseif[2]/do_elseif[1]/create_order[1]/param[3][@value=&quot;not this.isplayerowned or ($response == 'distract')&quot;]/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or ($response == 'distract')</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_else[1]/do_elseif[1]/do_else[1]/do_if[1]/do_if[1][@value='@$inspector.isplayerowned']/@value">(@$inspector.isplayerowned or @global.$X4O_SlotFac.indexof.{@$inspector.owner} gt 0)</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/do_if[2]/show_notification[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/do_if[2]/run_script[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/write_to_logbook[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/do_if[2]/do_if[1]/speak[1]" type="@chance">(this.ship.isplayerowned) * 100</add>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/do_if[5]/signal_objects[1][@chance='if @global.$SuppressCommChatter then 0 else 100']/@chance">(if @global.$SuppressCommChatter then 0 else 100) * (this.ship.isplayerowned) * 100 / 100</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]/do_if[1]/add_npc_line[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]/do_else[1]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_elseif[2]/signal_objects[1][@chance='if @global.$SuppressCommChatter then 0 else 100']/@chance">(if @global.$SuppressCommChatter then 0 else 100) * (if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100) / 100</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/write_to_logbook[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'log', $cat = 'general', $title = $title, $text = $text + '\n' + {1001, 9322} + {1001, 120} + ' ' + $responsename ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[2]/do_if[2]/show_notification[1]" pos="after">
+    <signal_objects object="player.galaxy" param="'X4O_Feedback'" param2="table[ $o = this.ship, $kind = 'ntf', $text = $title + '\n' + $text ]" chance="(not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) * 100" />
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[4]" pos="before">
+    <signal_objects object="player.galaxy" param="'X4O_Answer'" param2="table[ $o = this.ship, $by = $inspector, $line = @$speakline, $mode = $mode ]" chance="if @$speakline and @global.$X4O_SlotFac.indexof.{@$inspector.owner} gt 0 and $inspector.owner != this.ship.owner then 100 else 0" />
+  </add>
+</diff>

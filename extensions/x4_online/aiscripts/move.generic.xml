@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[31][@default='this.ship.isplayerowned']/@default">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[31]/patch[1][@value='this.ship.isplayerowned']/@value">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[16]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[15]/do_if[4][@value='$recallsubordinates and this.assignedcontrolled.subordinates.count and (@this.assignedcontrolled.order.state != orderstate.critical) and not @this.assignedcontrolled.order.haspriority and not this.$recalling_subordinates? and (not this.isplayerowned or not $loctargetzone or ($loctargetzone != this.zone and not this.zone.adjacentzones.indexof.{$loctargetzone}))']/@value">$recallsubordinates and this.assignedcontrolled.subordinates.count and (@this.assignedcontrolled.order.state != orderstate.critical) and not @this.assignedcontrolled.order.haspriority and not this.$recalling_subordinates? and (not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or not $loctargetzone or ($loctargetzone != this.zone and not this.zone.adjacentzones.indexof.{$loctargetzone}))</replace>
+  <replace sel="//check_value[@value='not $enforceradius or not $radius or not $radiusanchorpos or not $radiusanchorspace']/@value">not $enforceradius or not $radius or not $radiusanchorpos or not @$radiusanchorspace.exists</replace>
+  <replace sel="//check_value[@value='$radius and $radiusanchorpos and $radiusanchorspace']/@value">$radius and $radiusanchorpos and @$radiusanchorspace.exists</replace>
+</diff>

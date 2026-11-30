@@ -1,0 +1,554 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals" version="12">
+      <actions>
+        <set_value name="$ready" exact="false" />
+        <set_value name="$connected" exact="false" />
+        <set_value name="$pipe" exact="''" />
+        <set_value name="$status" exact="''" />
+        <set_value name="$messages" exact="0" />
+        <set_value name="$slot" exact="0" />
+        <set_value name="$role" exact="'none'" />
+        <set_value name="$outSeq" exact="0" />
+        <run_actions ref="Set_Slot_Lists" />
+      </actions>
+      <patch sinceversion="12">
+        <run_actions ref="Set_Slot_Lists" />
+      </patch>
+    </cue>
+
+    <library name="Set_Slot_Lists" purpose="run_actions">
+      <actions>
+        <run_actions ref="Set_Rates" />
+        <run_actions ref="Set_Groups" />
+        <set_value name="global.$X4O_SlotFac" exact="[faction.mp_proxy, faction.mp_proxy2, faction.mp_proxy3, faction.mp_proxy4, faction.mp_proxy5, faction.mp_proxy6, faction.mp_proxy7]" />
+        <set_value name="global.$X4O_EmpireFac" exact="[faction.player]" />
+        <do_for_each name="$sf" in="global.$X4O_SlotFac">
+          <append_to_list name="global.$X4O_EmpireFac" exact="$sf" />
+        </do_for_each>
+        <set_value name="global.$X4O_Slots" exact="[]" />
+        <set_value name="global.$X4O_SlotPairs" exact="[]" />
+        <do_all exact="global.$X4O_SlotFac.count + 1" counter="$sa">
+          <append_to_list name="global.$X4O_Slots" exact="$sa" />
+          <do_all exact="global.$X4O_SlotFac.count + 1" counter="$sb">
+            <do_if value="$sa lt $sb">
+              <append_to_list name="global.$X4O_SlotPairs" exact="[$sa, $sb]" />
+            </do_if>
+          </do_all>
+        </do_all>
+      </actions>
+    </library>
+
+    <library name="Set_Groups" purpose="run_actions">
+      <actions>
+        <do_if value="not global.$X4O_SyncShips?">
+          <create_group groupname="global.$X4O_SyncShips" />
+        </do_if>
+        <do_if value="not global.$X4O_Puppets?">
+          <create_group groupname="global.$X4O_Puppets" />
+        </do_if>
+        <do_if value="not global.$X4O_Victims?">
+          <create_group groupname="global.$X4O_Victims" />
+        </do_if>
+        <do_if value="not global.$X4O_SlotShips?">
+          <create_group groupname="global.$X4O_SlotShips" />
+        </do_if>
+        <do_if value="not global.$X4O_Streamed?">
+          <create_group groupname="global.$X4O_Streamed" />
+        </do_if>
+        <do_if value="not global.$X4O_Guns?">
+          <create_group groupname="global.$X4O_Guns" />
+        </do_if>
+        <do_if value="not global.$X4O_Theirs?">
+          <create_group groupname="global.$X4O_Theirs" />
+        </do_if>
+        <do_if value="not global.$X4O_NpcSt?">
+          <create_group groupname="global.$X4O_NpcSt" />
+        </do_if>
+        <do_if value="not global.$X4O_Parked?">
+          <create_group groupname="global.$X4O_Parked" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Set_Rates" purpose="run_actions">
+      <actions>
+        <set_value name="global.$X4O_Rate" exact="table[]" />
+        <set_value name="$r" exact="global.$X4O_Rate" />
+        <set_value name="$r.$ownResend" exact="5s" />
+        <set_value name="$r.$ledgerResend" exact="4s" />
+        <set_value name="$r.$ledgerIdle" exact="25s" />
+        <set_value name="$r.$driftResend" exact="60s" />
+        <set_value name="$r.$moduleResend" exact="60s" />
+        <set_value name="$r.$markEvery" exact="0.5s" />
+        <set_value name="$r.$fxEvery" exact="1s" />
+        <set_value name="$r.$rescueGuardEvery" exact="5s" />
+        <set_value name="$r.$puppetCopyEvery" exact="5s" />
+        <set_value name="$r.$diagEvery" exact="10s" />
+        <set_value name="$r.$stationShareEvery" exact="10s" />
+        <set_value name="$r.$gunsEvery" exact="15s" />
+        <set_value name="$r.$alertRepeat" exact="30s" />
+        <set_value name="$r.$auditFlyEvery" exact="30s" />
+        <set_value name="$r.$logEvery" exact="30s" />
+        <set_value name="$r.$modAskAgain" exact="30s" />
+        <set_value name="$r.$stationListEvery" exact="60s" />
+        <set_value name="$r.$stHotFor" exact="60s" />
+        <set_value name="$r.$lateKdWindow" exact="30s" />
+        <set_value name="$r.$layoutAskEvery" exact="60s" />
+        <set_value name="$r.$layoutRetry" exact="60s" />
+        <set_value name="$r.$equipRetry" exact="60s" />
+        <set_value name="$r.$identityCheckEvery" exact="60s" />
+        <set_value name="$r.$buildersEvery" exact="60s" />
+        <set_value name="$r.$warnEvery" exact="60s" />
+        <set_value name="$r.$haltRepeat" exact="20s" />
+        <set_value name="$r.$bailRepeat" exact="20s" />
+        <set_value name="$r.$attackedRepeat" exact="10min" />
+        <set_value name="$r.$attackedNotice" exact="15s" />
+        <set_value name="$r.$strayCheckAfter" exact="1s" />
+        <set_value name="$r.$lootClearAfter" exact="2s" />
+        <set_value name="$r.$offerRecheck" exact="2s" />
+        <set_value name="$r.$offerPassWait" exact="5s" />
+        <set_value name="$r.$queueStateFor" exact="30s" />
+        <set_value name="$r.$tradeEchoWindow" exact="2s" />
+        <set_value name="$r.$gotHold" exact="3s" />
+        <set_value name="$r.$avatarSilence" exact="3s" />
+        <set_value name="$r.$roomSilence" exact="3s" />
+        <set_value name="$r.$baselineGap" exact="3s" />
+        <set_value name="$r.$placingWindow" exact="3s" />
+        <set_value name="$r.$wreckCheckAfter" exact="3s" />
+        <set_value name="$r.$birthWindow" exact="5s" />
+        <set_value name="$r.$moduleRestoreWait" exact="5s" />
+        <set_value name="$r.$fixedKillAgain" exact="60s" />
+        <set_value name="$r.$puppetDockTry" exact="1s" />
+        <set_value name="$r.$puppetApproach" exact="10s" />
+        <set_value name="$r.$puppetPadWait" exact="8s" />
+        <set_value name="$r.$puppetRetry" exact="10s" />
+        <set_value name="$r.$puppetPushHide" exact="30s" />
+        <set_value name="$r.$padMissFor" exact="15s" />
+        <set_value name="$r.$avatarWalkFor" exact="6s" />
+        <set_value name="$r.$slotHold" exact="8s" />
+        <set_value name="$r.$hackHold" exact="8s" />
+        <set_value name="$r.$heardWithin" exact="10s" />
+        <set_value name="$r.$removedHold" exact="10s" />
+        <set_value name="$r.$fxKeep" exact="10s" />
+        <set_value name="$r.$refitWait" exact="10s" />
+        <set_value name="$r.$lootNearFor" exact="10s" />
+        <set_value name="$r.$handoverWait" exact="15s" />
+        <set_value name="$r.$killWindow" exact="15s" />
+        <set_value name="$r.$boostKeep" exact="600s" />
+        <set_value name="$r.$moNoneWait" exact="15s" />
+        <set_value name="$r.$puppetSettle" exact="15s" />
+        <set_value name="$r.$puppetRunnerSwitch" exact="1.5s" />
+        <set_value name="$r.$auditFixFresh" exact="20s" />
+        <set_value name="$r.$strayWait" exact="20s" />
+        <set_value name="$r.$relayKeep" exact="30s" />
+        <set_value name="$r.$orderRecent" exact="30s" />
+        <set_value name="$r.$loadQuiet" exact="45s" />
+        <set_value name="$r.$leavingHold" exact="60s" />
+        <set_value name="$r.$staleAskFor" exact="60s" />
+        <set_value name="$r.$ownerAskWait" exact="60s" />
+        <set_value name="$r.$deadKeep" exact="60s" />
+        <set_value name="$r.$mnSlice" exact="40" />
+        <set_value name="$r.$ndSlice" exact="6" />
+        <set_value name="$r.$remadeHold" exact="60s" />
+        <set_value name="$r.$dockGiveUp" exact="60s" />
+        <set_value name="$r.$pvrFull" exact="60s" />
+        <set_value name="$r.$bpListKeep" exact="300s" />
+        <set_value name="$r.$dipRestoreMax" exact="120s" />
+        <set_value name="$r.$opResumeMin" exact="1s" />
+        <set_value name="$r.$opFollow" exact="60s" />
+        <set_value name="$r.$opFollowPuppet" exact="10s" />
+        <set_value name="$r.$cmdLaterFor" exact="120s" />
+        <set_value name="$r.$leftHold" exact="120s" />
+        <set_value name="$r.$puppetHighwayKeep" exact="120s" />
+        <set_value name="$r.$newShipWait" exact="120s" />
+        <set_value name="$r.$ownerShipResend" exact="10s" />
+        <set_value name="$r.$ownerShipTries" exact="6" />
+        <set_value name="$r.$ageKeep" exact="120s" />
+        <set_value name="$r.$payWait" exact="900s" />
+        <set_value name="$r.$joinHold" exact="40s" />
+        <set_value name="$r.$joinSaveAfter" exact="3s" />
+        <set_value name="$r.$joinSettle" exact="25s" />
+        <set_value name="$r.$handBackQuiet" exact="1.5s" />
+        <set_value name="$r.$handBackMax" exact="8s" />
+        <set_value name="$r.$fogAskAgain" exact="5s" />
+        <set_value name="$r.$checkpointLapse" exact="30s" />
+        <set_value name="$r.$saveQuiet" exact="0.5s" />
+        <set_value name="$r.$saveHoldMax" exact="4s" />
+        <set_value name="$r.$joinSaveTimer" exact="30s" />
+        <set_value name="$r.$swapQuiet" exact="2s" />
+        <set_value name="$r.$progResend" exact="120s" />
+        <set_value name="$r.$tbCap" exact="2" />
+        <set_value name="$r.$oqsCap" exact="5" />
+        <set_value name="$r.$ssCap" exact="6" />
+        <set_value name="$r.$crwCap" exact="20" />
+        <set_value name="$r.$layoutTries" exact="10" />
+        <set_value name="$r.$ndShips" exact="3" />
+        <set_value name="$r.$ndHotCap" exact="12" />
+        <set_value name="$r.$ndCmdScan" exact="150" />
+        <set_value name="$r.$stSectorCap" exact="2" />
+        <set_value name="$r.$stOwnCap" exact="2" />
+        <set_value name="$r.$stTradedCap" exact="30" />
+        <set_value name="$r.$stRoundCap" exact="45" />
+        <set_value name="$r.$stHotCap" exact="10" />
+        <set_value name="$r.$stWatchCap" exact="300" />
+        <set_value name="$r.$freezeSectors" exact="16" />
+        <set_value name="$r.$sweepNowCap" exact="20" />
+        <set_value name="$r.$sweepSectors" exact="4" />
+        <set_value name="$r.$stListSectors" exact="4" />
+        <set_value name="$r.$knownCap" exact="1200" />
+        <set_value name="$r.$offerSoonCap" exact="60" />
+        <set_value name="$r.$offerSoonMax" exact="600" />
+        <set_value name="$r.$syncEvery" exact="2s" />
+        <set_value name="$r.$syncListEvery" exact="10s" />
+        <set_value name="$r.$syncShipCap" exact="10" />
+        <set_value name="$r.$syncStationCap" exact="5" />
+        <set_value name="$r.$syncPerMsg" exact="20" />
+        <set_value name="$r.$syncMissHold" exact="60s" />
+        <set_value name="$r.$syncEqTries" exact="3" />
+        <set_value name="$r.$syncEq" exact="2s" />
+        <set_value name="$r.$syncLook" exact="30s" />
+        <set_value name="$r.$syncSkills" exact="30s" />
+        <set_value name="$r.$syncDock" exact="5s" />
+        <set_value name="$r.$syncAmmo" exact="10s" />
+        <set_value name="$r.$syncUnits" exact="10s" />
+        <set_value name="$r.$syncSoftware" exact="30s" />
+        <set_value name="$r.$syncName" exact="10s" />
+        <set_value name="$r.$syncPilot" exact="30s" />
+        <set_value name="$r.$syncPeople" exact="10s" />
+        <set_value name="$r.$syncHull" exact="5s" />
+        <set_value name="$r.$syncCargo" exact="10s" />
+        <set_value name="$r.$syncWorkforce" exact="30s" />
+        <set_value name="$r.$syncStandings" exact="15s" />
+        <set_value name="$r.$syncResearch" exact="15s" />
+        <set_value name="$r.$syncBlueprints" exact="30s" />
+        <set_value name="$r.$syncSectorOwner" exact="10s" />
+        <set_value name="$r.$syncSectorCap" exact="30" />
+        <set_value name="$r.$syncIssues" exact="10s" />
+        <set_value name="$r.$syncFacSet" exact="10s" />
+        <set_value name="$r.$planStoreResend" exact="30s" />
+        <set_value name="$r.$planRetry" exact="60s" />
+        <set_value name="$r.$planRecordKeep" exact="120s" />
+        <set_value name="$r.$planAddKeep" exact="600s" />
+        <set_value name="$r.$planImportWait" exact="20s" />
+        <set_value name="$r.$planFeedResend" exact="30s" />
+        <set_value name="$r.$lootSectors" exact="8" />
+        <set_value name="$r.$unitsPerShip" exact="8" />
+        <set_value name="$r.$unitsCap" exact="40" />
+        <set_value name="$r.$lua" exact="table[
+          $puppetRate = 0.1, $puppetInfoEvery = 5, $puppetSilence = 10, $puppetFarEvery = 5, $puppetOtherEvery = 10,
+          $turretEvery = 0.5, $turretResend = 3, $targetResend = 5, $turretSweep = 30,
+          $setResend = 60, $defaultsResend = 300, $bayEvery = 4,
+          $stationIdResend = 60, $stsResend = 60, $stationMissAgain = 5, $stationMissTries = 12, $managerAgain = 10, $managerWait = 30,
+          $logoApplyWait = 5, $logoSettle = 30, $logoRead = 2, $planResend = 30 ]" />
+        <do_if value="@player.entity.exists">
+          <set_value name="player.entity.$x4o_rates" exact="$r.$lua" />
+        </do_if>
+        <set_value name="Globals.$ratesAt" exact="player.age" />
+      </actions>
+    </library>
+
+    <cue name="Rates_Tick" instantiate="true" checkinterval="10s">
+      <conditions>
+        <check_value value="true" />
+      </conditions>
+      <actions>
+        <run_actions ref="Set_Rates" />
+      </actions>
+    </cue>
+
+    <cue name="Hello" instantiate="true">
+      <conditions>
+        <check_any>
+          <event_game_started />
+          <event_game_loaded />
+          <event_universe_generated />
+        </check_any>
+      </conditions>
+      <actions>
+        <set_value name="Globals.$ready" exact="false" />
+        <set_value name="Globals.$connected" exact="false" />
+        <set_value name="Globals.$slot" exact="0" />
+        <set_value name="Globals.$role" exact="'none'" />
+        <run_actions ref="Set_Slot_Lists" />
+        <set_value name="player.entity.$x4o_out" exact="table[]" />
+        <set_value name="global.$X4O_ResendAt" exact="player.age" />
+        <set_value name="Globals.$heard" exact="table[]" />
+        <set_value name="player.entity.$x4o_universe" exact="if Globals.$universe? then Globals.$universe else ''" />
+        <set_value name="player.entity.$x4o_hello" exact="'%s'.[player.age / 1s]" />
+        <set_value name="Globals.$listsAt" exact="player.age" />
+        <signal_cue_instantly cue="On_Lists_Ready" param="event.name" />
+        <raise_lua_event name="'X4Online.Hello'" param="'hello'" />
+      </actions>
+    </cue>
+
+    <cue name="Load_Seen" instantiate="true">
+      <conditions>
+        <event_game_loaded />
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Ready_Check" param="player.age" />
+      </actions>
+    </cue>
+
+    <cue name="Ready_Check" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="3s" />
+      <actions>
+        <do_if value="not Globals.$listsAt? or Globals.$listsAt lt event.param">
+          <debug_text text="'[X4Online] ready: no ready signal from Hello 3 s after the load (last at %s, load at %s); the lists are made and the load cues start now'.[@Globals.$listsAt, event.param]" filter="error" />
+          <run_actions ref="Set_Slot_Lists" />
+          <set_value name="Globals.$listsAt" exact="player.age" />
+          <signal_cue_instantly cue="On_Lists_Ready" param="'event_game_loaded'" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="From_Lua" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online'" />
+      </conditions>
+      <actions>
+        <set_value name="$what" exact="event.param2" />
+        <set_value name="$value" exact="event.param3" />
+        <do_if value="$what == 'Message'">
+          <set_value name="Globals.$messages" operation="add" />
+          <signal_cue_instantly cue="On_Message" param="$value" />
+        </do_if>
+        <do_elseif value="$what == 'Net' or $what == 'NetData'">
+          <set_value name="Globals.$netAt" exact="player.age" />
+          <signal_cue_instantly cue="On_Net" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'NetSent'">
+          <remove_value name="player.entity.$x4o_out.{$value}" />
+        </do_elseif>
+        <do_elseif value="$what == 'Role'">
+          <set_value name="Globals.$role" exact="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Universe'">
+          <set_value name="Globals.$universe" exact="$value" />
+          <set_value name="player.entity.$x4o_universe" exact="$value" />
+          <debug_text text="'[X4Online] MD universe: ' + $value" filter="general" />
+        </do_elseif>
+        <do_elseif value="$what == 'Session'">
+          <set_value name="Globals.$slot" exact="$value" />
+          <debug_text text="'[X4Online] MD session: slot %s, %s'.[$value, Globals.$role]" filter="general" />
+          <signal_cue_instantly cue="On_Session" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'LuaRestart'">
+          <signal_cue_instantly cue="On_Lua_Restart" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Ready'">
+          <set_value name="Globals.$ready" exact="true" />
+          <set_value name="Globals.$status" exact="$value" />
+          <debug_text text="'[X4Online] MD ready: ' + $value" filter="general" />
+          <signal_cue_instantly cue="On_Ready" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Connected'">
+          <set_value name="Globals.$connected" exact="true" />
+          <set_value name="Globals.$pipe" exact="$value" />
+          <signal_cue_instantly cue="On_Connected" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Disconnected'">
+          <set_value name="Globals.$connected" exact="false" />
+          <signal_cue_instantly cue="On_Disconnected" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'SendFailed'">
+          <signal_cue_instantly cue="On_Send_Failed" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Loaded'">
+          <signal_cue_instantly cue="On_Loaded" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'LoadFailed'">
+          <signal_cue_instantly cue="On_Load_Failed" param="$value" />
+        </do_elseif>
+        <do_elseif value="$what == 'Status'">
+          <set_value name="Globals.$status" exact="$value" />
+          <signal_cue_instantly cue="On_Status" param="$value" />
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="Connect" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Connect'" param="if event.param then event.param else ''" />
+      </actions>
+    </cue>
+
+    <cue name="Disconnect" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Disconnect'" param="'disconnect'" />
+      </actions>
+    </cue>
+
+    <cue name="Send" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Send'" param="event.param" />
+      </actions>
+    </cue>
+
+    <cue name="Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Load'" param="event.param" />
+      </actions>
+    </cue>
+
+    <cue name="Status" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Status'" param="'status'" />
+      </actions>
+    </cue>
+
+    <cue name="Net_Send" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <do_if value="event.param.$data?">
+          <set_value name="Globals.$outSeq" operation="add" />
+          <do_if value="typeof @player.entity.$x4o_out != datatype.table">
+            <set_value name="player.entity.$x4o_out" exact="table[]" />
+          </do_if>
+          <set_value name="player.entity.$x4o_out.{Globals.$outSeq}" exact="table[$to = event.param.$to, $channel = event.param.$channel, $data = event.param.$data]" />
+          <raise_lua_event name="'X4Online.NetData'" param="Globals.$outSeq" />
+        </do_if>
+        <do_else>
+          <raise_lua_event name="'X4Online.Send'" param="'net|%s|%s|%s'.[event.param.$to, event.param.$channel, event.param.$body]" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="Resend_Round" instantiate="true" checkinterval="60s">
+      <conditions>
+        <check_value value="@Globals.$role == 'host' or @Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <set_value name="global.$X4O_ResendAt" exact="player.age" />
+      </actions>
+    </cue>
+
+    <cue name="Resend_Heard" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="On_Net" />
+        <check_value value="typeof @Globals.$heard != datatype.table or not Globals.$heard.{'$%s'.[event.param.$from]}?" />
+      </conditions>
+      <actions>
+        <do_if value="typeof @Globals.$heard != datatype.table">
+          <set_value name="Globals.$heard" exact="table[]" />
+        </do_if>
+        <set_value name="Globals.$heard.{'$%s'.[event.param.$from]}" exact="player.age" />
+        <set_value name="global.$X4O_ResendAt" exact="player.age" />
+        <debug_text text="'[X4Online] MD: first record from slot %s since its link came up; change-only records go again'.[event.param.$from]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Resend_Linked" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Player'" />
+        <check_value value="typeof @Globals.$heard == datatype.table" />
+      </conditions>
+      <actions>
+        <remove_value name="Globals.$heard.{'$%s'.[event.param3.$slot]}" />
+      </actions>
+    </cue>
+
+    <cue name="On_Ready" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Lists_Ready" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Lua_Restart" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$luaRestarts" exact="@Globals.$luaRestarts + 1" />
+        <debug_text text="'[X4Online] MD: Lua started again mid-game (UI reload %s), role %s slot %s'.[Globals.$luaRestarts, Globals.$role, Globals.$slot]" filter="general" />
+        <do_if value="Globals.$role == 'joiner' and @md.X4Online_Join.Globals.$view == Globals.$slot">
+          <raise_lua_event name="'X4Online.InView'" param="Globals.$slot" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Connected" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Disconnected" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Message" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Send_Failed" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Loaded" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Load_Failed" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Status" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Session" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="On_Net" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+  </cues>
+</mdscript>

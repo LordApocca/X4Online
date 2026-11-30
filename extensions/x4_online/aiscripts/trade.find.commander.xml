@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[9]/do_all[2]/do_all[1]/do_if[2]/find_buy_offer[1]/relativeprice[1][@tradepartner='if this.ship.isplayerowned then this.ship else null']/@tradepartner">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship else null</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[9]/do_all[2]/do_all[1]/do_else[1]/find_buy_offer[1]/relativeprice[1][@tradepartner='if this.ship.isplayerowned then this.ship else null']/@tradepartner">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship else null</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[12]/do_all[1]/do_all[1]/do_if[2][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[12]/do_all[1]/do_all[1]/do_if[3]/find_sell_offer[1]/relativeprice[1][@tradepartner='if this.ship.isplayerowned then this.ship else null']/@tradepartner">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship else null</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[12]/do_all[1]/do_all[1]/do_else[1]/find_sell_offer[1]/relativeprice[1][@tradepartner='if this.ship.isplayerowned then this.ship else null']/@tradepartner">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship else null</replace>
+</diff>

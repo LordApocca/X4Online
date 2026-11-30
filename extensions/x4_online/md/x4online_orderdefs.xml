@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_OrderDefs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Fill" />
+      </actions>
+    </cue>
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_game_loaded />
+      </conditions>
+      <actions>
+        <run_actions ref="Fill" />
+      </actions>
+    </cue>
+    <library name="Fill" purpose="run_actions">
+      <actions>
+        <set_value name="Globals.$def" exact="table[]" />
+        <set_value name="Globals.$def.$AssignCommander" exact="table[ $req = [], $int = ['assignment', 'response', 'getnewdefaultorder', 'informfleetmanager'] ]" />
+        <set_value name="Globals.$def.$Assist" exact="table[ $req = [], $int = ['baseorder', 'orderobject'] ]" />
+        <set_value name="Globals.$def.$Attack" exact="table[ $req = ['primarytarget'], $int = ['pursuedistance', 'disabletargets', 'maintaindistance', 'boardingbehavior', 'behaviortargetclasses', 'uncover', 'targetclasses', 'radius', 'radiusanchorpos', 'radiusanchorspace', 'forceprimarytarget', 'enforceradius', 'readmadscore', 'incrementmadscore'] ]" />
+        <set_value name="Globals.$def.$Attack_Player" exact="table[ $req = ['primarytarget'], $int = ['pursuedistance', 'disabletargets', 'maintaindistance', 'boardingbehavior', 'behaviortargetclasses', 'uncover', 'targetclasses', 'radius', 'radiusanchorpos', 'radiusanchorspace', 'forceprimarytarget', 'enforceradius', 'readmadscore', 'incrementmadscore'] ]" />
+        <set_value name="Globals.$def.$AttackInRange" exact="table[ $req = ['destination'], $int = ['enforceradius'] ]" />
+        <set_value name="Globals.$def.$Board" exact="table[ $req = ['target'], $int = ['boardingoperation', 'pursuedistance', 'pursuetargets'] ]" />
+        <set_value name="Globals.$def.$Collect" exact="table[ $req = [], $int = ['noattackresponse'] ]" />
+        <set_value name="Globals.$def.$CollectDeployables" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$CollectDropsInRadius" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$CollectLockbox" exact="table[ $req = ['target'], $int = [] ]" />
+        <set_value name="Globals.$def.$CrewExchange" exact="table[ $req = ['tradedeal'], $int = ['overridepassive'] ]" />
+        <set_value name="Globals.$def.$CrewExchangePassive" exact="table[ $req = ['tradedeal'], $int = ['overridepassive'] ]" />
+        <set_value name="Globals.$def.$DeployObjectAtPosition" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$DeployObjectsAtGates" exact="table[ $req = [], $int = ['deployablecategory'] ]" />
+        <set_value name="Globals.$def.$DeployStaticDefenseStrategy" exact="table[ $req = [], $int = ['staticdefensestrategy', 'isminesonly'] ]" />
+        <set_value name="Globals.$def.$DeployToStation" exact="table[ $req = [], $int = ['waitduration', 'abandonbuildtime'] ]" />
+        <set_value name="Globals.$def.$DepositInventory" exact="table[ $req = [], $int = ['cannotdock'] ]" />
+        <set_value name="Globals.$def.$DockAndWait" exact="table[ $req = ['destination'], $int = ['building', 'trading', 'allowplayeronly', 'showroom', 'ventureplatform', 'preferreddock', 'preferreddockonly', 'releasesignal', 'subordinateorders', 'dockorder', 'callerid', 'undockhandler', 'isdockfollower', 'noattackresponse', 'internalorder', 'noboost', 'uselocalhighways', 'untilplayerleaves'] ]" />
+        <set_value name="Globals.$def.$DockAt" exact="table[ $req = [], $int = ['building', 'trading', 'allowplayeronly', 'showroom', 'ventureplatform', 'preferreddock', 'preferreddockonly', 'useentrypos', 'abouttofinish', 'store', 'dockandwaitid', 'callerid', 'isdockfollower', 'noattackresponse', 'internalorder', 'noboost', 'uselocalhighways', 'untilplayerleaves', 'recallsubordinates', 'spacesuittransfer'] ]" />
+        <set_value name="Globals.$def.$Equip" exact="table[ $req = [], $int = ['subordinateorders', 'cannotdock'] ]" />
+        <set_value name="Globals.$def.$Escort" exact="table[ $req = [], $int = ['pursuedistance', 'overrideformationskill', 'cannotdock', 'releasesignal', 'subordinateorders', 'endontargetdeath', 'thresholdbreak'] ]" />
+        <set_value name="Globals.$def.$Explore" exact="table[ $req = [], $int = ['targetspace'] ]" />
+        <set_value name="Globals.$def.$ExploreUpdate" exact="table[ $req = [], $int = ['targetspace', 'targetclasses'] ]" />
+        <set_value name="Globals.$def.$FindBuildTasks" exact="table[ $req = [], $int = ['playeronly', 'ownfactiononly'] ]" />
+        <set_value name="Globals.$def.$Follow" exact="table[ $req = ['target'], $int = ['commandaction'] ]" />
+        <set_value name="Globals.$def.$GetSupplies" exact="table[ $req = [], $int = ['anchorsector'] ]" />
+        <set_value name="Globals.$def.$Lasertower" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$Middleman" exact="table[ $req = [], $int = ['tradeware', 'relprice_purchase', 'supplier', 'endtime', 'aggressiveness', 'holdbuyprice'] ]" />
+        <set_value name="Globals.$def.$MiningCollect" exact="table[ $req = ['destination', 'ware'], $int = ['resourcearea', 'time_started', 'debug_eco'] ]" />
+        <set_value name="Globals.$def.$MiningPlayer" exact="table[ $req = ['destination', 'ware'], $int = [] ]" />
+        <set_value name="Globals.$def.$MiningRoutine" exact="table[ $req = [], $int = ['range', 'endtime', 'effectiveskill', 'preferownspace', 'warebasket_override'] ]" />
+        <set_value name="Globals.$def.$MiningRoutine_Advanced" exact="table[ $req = [], $int = ['minbuy', 'minsell'] ]" />
+        <set_value name="Globals.$def.$MiningRoutine_Basic" exact="table[ $req = [], $int = ['minbuy', 'maxbuy', 'minsell', 'maxsell'] ]" />
+        <set_value name="Globals.$def.$MiningRoutine_Expert" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$MoveDie" exact="table[ $req = [], $int = ['mintime'] ]" />
+        <set_value name="Globals.$def.$MoveToObject" exact="table[ $req = ['destination'], $int = ['noattackresponse', 'fidget', 'joinfleet', 'stopondetect'] ]" />
+        <set_value name="Globals.$def.$MoveToPlanet" exact="table[ $req = [], $int = ['direction', 'distance'] ]" />
+        <set_value name="Globals.$def.$MoveWait" exact="table[ $req = [], $int = ['withdraw', 'precise', 'playerprecise', 'waitforatgate', 'recallsubordinates', 'noattackresponse', 'lookat', 'fidget', 'noboost', 'gate', 'safehalt'] ]" />
+        <set_value name="Globals.$def.$MPTBoost" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$MPTPuppet" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$MPTShoot" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$Patrol" exact="table[ $req = [], $int = ['range', 'allowothertargets', 'targetpurposes', 'stayinspace', 'engageonlyonline', 'targetclasses', 'stayhidden', 'defences_includedassignments'] ]" />
+        <set_value name="Globals.$def.$Player_DockToTrade" exact="table[ $req = ['destination'], $int = ['subordinateorders', 'dockorder'] ]" />
+        <set_value name="Globals.$def.$PlayerAttack" exact="table[ $req = ['target'], $int = ['readmadscore', 'incrementmadscore'] ]" />
+        <set_value name="Globals.$def.$Plunder" exact="table[ $req = [], $int = ['findbaseowner', 'forcetransfer', 'checkrelation', 'plundermode', 'range_internal', 'module', 'movetomodule'] ]" />
+        <set_value name="Globals.$def.$Police" exact="table[ $req = [], $int = ['targetclasses', 'targetpurposes', 'cannotdock'] ]" />
+        <set_value name="Globals.$def.$Prospect" exact="table[ $req = [], $int = ['minbuy'] ]" />
+        <set_value name="Globals.$def.$ProtectPosition" exact="table[ $req = ['destination'], $int = ['respondtodistresscalls', 'targetclasses', 'enforceradius', 'objectstoignore'] ]" />
+        <set_value name="Globals.$def.$ProtectShip" exact="table[ $req = [], $int = ['pursuedistance', 'untilclaimed'] ]" />
+        <set_value name="Globals.$def.$ProtectStation" exact="table[ $req = ['station'], $int = [] ]" />
+        <set_value name="Globals.$def.$RecallSubordinates" exact="table[ $req = [], $int = ['safetodockat'] ]" />
+        <set_value name="Globals.$def.$Recon" exact="table[ $req = [], $int = ['targetclasses', 'targetpurposes', 'police', 'exploreupdate', 'resourcescout', 'blindtourist', 'cannotdock'] ]" />
+        <set_value name="Globals.$def.$Recycle" exact="table[ $req = [], $int = ['cannotdock'] ]" />
+        <set_value name="Globals.$def.$RecycleDefault" exact="table[ $req = [], $int = ['preferredstation', 'stationstoavoid'] ]" />
+        <set_value name="Globals.$def.$Repair" exact="table[ $req = ['destination'], $int = ['urgent', 'blacklist_stations', 'subordinaterepairorders', 'subordinateorders', 'cannotdock'] ]" />
+        <set_value name="Globals.$def.$RescueInRange" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$RescueShip" exact="table[ $req = ['target'], $int = ['internalorder'] ]" />
+        <set_value name="Globals.$def.$RestockSubordinates" exact="table[ $req = [], $int = ['init'] ]" />
+        <set_value name="Globals.$def.$Resupply" exact="table[ $req = [], $int = ['repaircost', 'prioritize_ammo', 'restock_subordinates', 'urgent', 'onlyuseresupplierships'] ]" />
+        <set_value name="Globals.$def.$SalvageCollect" exact="table[ $req = ['target'], $int = ['resourcearea', 'internalorder'] ]" />
+        <set_value name="Globals.$def.$SalvageCrush" exact="table[ $req = ['target'], $int = ['resourcearea', 'internalorder'] ]" />
+        <set_value name="Globals.$def.$SalvageDeliver" exact="table[ $req = ['tradedeal'], $int = ['internalorder'] ]" />
+        <set_value name="Globals.$def.$SalvageDeliver_NoTrade" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$SalvageInRadius" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$SalvageRoutine" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$SingleBuy" exact="table[ $req = ['ware'], $int = ['unbundle', 'gotrade'] ]" />
+        <set_value name="Globals.$def.$SingleSell" exact="table[ $req = ['ware'], $int = ['gotrade', 'salvage'] ]" />
+        <set_value name="Globals.$def.$SingleTrade" exact="table[ $req = ['ware'], $int = ['unbundle', 'gotrade'] ]" />
+        <set_value name="Globals.$def.$SupplyFleet" exact="table[ $req = [], $int = ['overrideformationskill', 'cannotdock', 'releasesignal'] ]" />
+        <set_value name="Globals.$def.$TacticalOrder" exact="table[ $req = ['selectedtarget'], $int = [] ]" />
+        <set_value name="Globals.$def.$Taxi" exact="table[ $req = ['destination'], $int = [] ]" />
+        <set_value name="Globals.$def.$TradeExchange" exact="table[ $req = ['tradedeal'], $int = [] ]" />
+        <set_value name="Globals.$def.$TradeExchangeNonShip" exact="table[ $req = ['tradedeal'], $int = [] ]" />
+        <set_value name="Globals.$def.$TradeExchangePassive" exact="table[ $req = ['tradedeal'], $int = [] ]" />
+        <set_value name="Globals.$def.$TradePerform" exact="table[ $req = ['tradedeal'], $int = ['cannotdock'] ]" />
+        <set_value name="Globals.$def.$TradeRoutine" exact="table[ $req = [], $int = ['endtime', 'tradeforbuildstorage', 'usecover', 'preferredcoverfactions', 'buyfromfactions', 'selltofactions', 'warebasket_override'] ]" />
+        <set_value name="Globals.$def.$TradeRoutine_Advanced" exact="table[ $req = [], $int = ['minbuy', 'minsell', 'tradeforbuildstorage', 'usecover'] ]" />
+        <set_value name="Globals.$def.$TradeRoutine_Basic" exact="table[ $req = [], $int = ['minbuy', 'maxbuy', 'minsell', 'maxsell', 'tradeforbuildstorage', 'usecover'] ]" />
+        <set_value name="Globals.$def.$TransferWorkers" exact="table[ $req = ['origin', 'destination'], $int = ['species', 'cannotdock'] ]" />
+        <set_value name="Globals.$def.$TransferWorkersRoutine" exact="table[ $req = [], $int = [] ]" />
+        <set_value name="Globals.$def.$VisitStations" exact="table[ $req = [], $int = ['internalorder'] ]" />
+        <set_value name="Globals.$def.$Wait" exact="table[ $req = [], $int = ['noattackresponse', 'attacker', 'skipalignment', 'fidget'] ]" />
+        <set_value name="Globals.$def.$WaitForSignal" exact="table[ $req = [], $int = ['allowparked', 'releasesignal', 'alignwithecliptic', 'noattackresponse', 'setcritical'] ]" />
+        <set_value name="Globals.$def.$WaitForVenture" exact="table[ $req = [], $int = ['ventureplatform'] ]" />
+      </actions>
+    </library>
+  </cues>
+</mdscript>

@@ -1,0 +1,932 @@
+if X4ONLINE_STATIONSET_LOADED then return end
+X4ONLINE_STATIONSET_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+for _, d in ipairs({
+  "typedef uint64_t UniverseID;",
+  "UniverseID GetPlayerID(void);",
+  "uint32_t GetNumStationModules(UniverseID stationid, bool includeconstructions, bool includewrecks);",
+  "uint32_t GetStationModules(UniverseID* result, uint32_t resultlen, UniverseID stationid, bool includeconstructions, bool includewrecks);",
+  "bool IsComponentClass(UniverseID componentid, const char* classname);",
+  "void SetComponentDescription(UniverseID componentid, const char* desc);",
+  "void PauseProductionModule(UniverseID productionmoduleid, bool pause);",
+  "void PauseProcessingModule(UniverseID processingmoduleid, bool pause);",
+  "bool ShouldContainerFillWorkforceCapacity(UniverseID containerid);",
+  "void SetContainerWorkforceFillCapacity(UniverseID containerid, bool value);",
+  "bool GetContainerWareIsBuyable(UniverseID containerid, const char* wareid);",
+  "bool GetContainerWareIsSellable(UniverseID containerid, const char* wareid);",
+  "void SetContainerWareIsBuyable(UniverseID containerid, const char* wareid, bool allowed);",
+  "void SetContainerWareIsSellable(UniverseID containerid, const char* wareid, bool allowed);",
+  "bool HasContainerBuyLimitOverride(UniverseID containerid, const char* wareid);",
+  "bool HasContainerSellLimitOverride(UniverseID containerid, const char* wareid);",
+  "int32_t GetContainerBuyLimit(UniverseID containerid, const char* wareid);",
+  "int32_t GetContainerSellLimit(UniverseID containerid, const char* wareid);",
+  "void SetContainerBuyLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);",
+  "void SetContainerSellLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);",
+  "void ClearContainerBuyLimitOverride(UniverseID containerid, const char* wareid);",
+  "void ClearContainerSellLimitOverride(UniverseID containerid, const char* wareid);",
+  "void AddTradeWare(UniverseID containerid, const char* wareid);",
+  "void RemoveTradeWare(UniverseID containerid, const char* wareid);",
+  "float GetContainerGlobalPriceFactor(UniverseID containerid);",
+  "void SetContainerGlobalPriceFactor(UniverseID containerid, float value);",
+  "float GetContainerBuildPriceFactor(UniverseID containerid);",
+  "void SetContainerBuildPriceFactor(UniverseID containerid, float value);",
+  "const char* GetContainerBuildMethod(UniverseID containerid);",
+  "void SetContainerBuildMethod(UniverseID containerid, const char* buildmethodid);",
+  "typedef struct { float x; float y; float z; } Coord3D;",
+  "typedef int32_t TradeRuleID;",
+  "float GetStationModuleLoadoutLevel(UniverseID stationid);",
+  "void SetStationModuleLoadoutLevel(UniverseID stationid, float value);",
+  "Coord3D GetBuildPlotSize(UniverseID stationid);",
+  "Coord3D GetBuildPlotCenterOffset(UniverseID stationid);",
+  "bool ExtendBuildPlot(UniverseID stationid, Coord3D poschange, Coord3D negchange, bool allowreduction);",
+  "bool RemoveBuildStorage(UniverseID buildstorageid);",
+  "TradeRuleID GetContainerTradeRuleID(UniverseID containerid, const char* ruletype, const char* wareid);",
+  "bool HasContainerOwnTradeRule(UniverseID containerid, const char* ruletype, const char* wareid);",
+  "void SetContainerTradeRule(UniverseID containerid, TradeRuleID id, const char* ruletype, const char* wareid, bool value);",
+  "typedef struct { const char* macro; int amount; } SupplyOverride;",
+  "bool IsSupplyManual(UniverseID containerid, const char* type);",
+  "void SetSupplyManual(UniverseID containerid, const char* type, bool onoff);",
+  "uint32_t GetNumSupplyOrders(UniverseID containerid, bool defaultorders);",
+  "uint32_t GetSupplyOrders(SupplyOverride* result, uint32_t resultlen, UniverseID containerid, bool defaultorders);",
+  "void UpdateSupplyOverrides(UniverseID containerid, SupplyOverride* overrides, uint32_t numoverrides);",
+  "typedef uint64_t NPCSeed;",
+  "typedef struct { UniverseID entity; UniverseID personcontrollable; NPCSeed personseed; } GenericActor;",
+  "UniverseID CreateNPCFromPerson(NPCSeed person, UniverseID controllableid);",
+  "void RemovePerson(UniverseID controllableid, NPCSeed person);",
+  "const char* AssignHiredActor(GenericActor actor, UniverseID targetcontrollableid, const char* postid, const char* roleid, bool checkonly);",
+  "const char* GetPersonName(NPCSeed person, UniverseID controllableid);",
+  "typedef struct { const char* reason; NPCSeed person; NPCSeed partnerperson; } UICrewExchangeResult;",
+  "UICrewExchangeResult PerformCrewExchange2(UniverseID controllableid, UniverseID partnercontrollableid, NPCSeed* npcs, uint32_t numnpcs, NPCSeed* partnernpcs, uint32_t numpartnernpcs, NPCSeed captainfromcontainer, NPCSeed captainfrompartner, bool exchangecaptains, bool checkonly);",
+}) do pcall(ffi.cdef, d) end
+local C = ffi.C
+
+local T = { sent = {}, keys = {}, pending = {}, n = 0, stats = { scans = 0, sent = 0, money = 0, got = 0, applied = 0, missing = 0 } }
+X4OnlineStationSet = T
+
+X.rates = X.rates or function(R)
+  local now = type(getElapsedTime) == "function" and getElapsedTime() or 0
+  if now < (R.__at or 0) then return end
+  R.__at = now + 1
+  local ok, t = pcall(function() return GetNPCBlackboard(X.playerEntity(), "$x4o_rates") end)
+  if not ok or type(t) ~= "table" then return end
+  for k in pairs(R) do
+    if k ~= "__at" then
+      local v = t["$" .. k]
+      if v == nil then v = t[k] end
+      if type(v) == "number" then R[k] = v end
+    end
+  end
+  return true
+end
+T.R = { stationIdResend = 60, stsResend = 60, stationMissAgain = 5, stationMissTries = 12, managerAgain = 10, managerWait = 30 }
+
+local function f(r, k)
+  if type(r) ~= "table" then return nil end
+  local v = r[k]
+  if v == nil then v = r["$" .. k] end
+  return v
+end
+
+local function board(key)
+  local ok, v = pcall(function() return GetNPCBlackboard(ConvertStringTo64Bit(tostring(C.GetPlayerID())), key) end)
+  return ok and v or nil
+end
+
+local function id64(c)
+  if c == nil or c == 0 then return 0 end
+  local ok, v = pcall(ConvertStringTo64Bit, tostring(c))
+  return ok and v or 0
+end
+
+local function round(x, step) return math.floor(x / step + 0.5) * step end
+
+local function idkey(x) return (tostring(ConvertStringTo64Bit(tostring(x))):gsub("ULL$", "")) end
+
+local function waresOf(st)
+  local seen, out = {}, {}
+  local products, resources, tradewares = GetComponentData(st, "products", "allresources", "tradewares")
+  for _, l in ipairs({ products or {}, resources or {}, tradewares or {} }) do
+    for _, w in ipairs(l) do if not seen[w] then seen[w] = true; out[#out + 1] = w end end
+  end
+  table.sort(out)
+  return out, tradewares or {}
+end
+
+local function modulesOf(st)
+  local out, byMacro = {}, {}
+  local n = C.GetNumStationModules(st, false, false)
+  if n == 0 then return out, byMacro end
+  local buf = ffi.new("UniverseID[?]", n)
+  n = C.GetStationModules(buf, n, st, false, false)
+  local ids = {}
+  for i = 0, n - 1 do ids[#ids + 1] = buf[i] end
+  table.sort(ids, function(a, b) return tonumber(a) < tonumber(b) end)
+  for _, m in ipairs(ids) do
+    if C.IsComponentClass(m, "production") or C.IsComponentClass(m, "processingmodule") then
+      local mac, paused = GetComponentData(ConvertStringTo64Bit(tostring(m)), "macro", "ispausedmanually")
+      mac = tostring(mac or "")
+      if mac ~= "" then
+        local e = out[mac] or { n = 0, p = 0 }
+        e.n = e.n + 1
+        if paused then e.p = e.p + 1 end
+        out[mac] = e
+        byMacro[mac] = byMacro[mac] or {}
+        table.insert(byMacro[mac], { id = m, paused = paused and true or false, prod = C.IsComponentClass(m, "production") })
+      end
+    end
+  end
+  return out, byMacro
+end
+
+local SUPPLY = { "units_trade", "units_defence", "units_build", "units_repair", "missiles" }
+local function supplyOf(st)
+  local s = { m = {}, o = {} }
+  for _, t in ipairs(SUPPLY) do s.m[t] = C.IsSupplyManual(st, t) end
+  local n = C.GetNumSupplyOrders(st, false)
+  if n > 0 then
+    local buf = ffi.new("SupplyOverride[?]", n)
+    n = C.GetSupplyOrders(buf, n, st, false)
+    for i = 0, n - 1 do
+      if buf[i].macro ~= nil then s.o[ffi.string(buf[i].macro)] = buf[i].amount end
+    end
+  end
+  return s
+end
+
+local function plotOf(st)
+  local size, c = C.GetBuildPlotSize(st), C.GetBuildPlotCenterOffset(st)
+  return { px = math.ceil((size.x / 2 + c.x) / 1000), nx = math.floor((size.x / 2 - c.x) / 1000),
+    py = math.ceil((size.y / 2 + c.y) / 1000), ny = math.floor((size.y / 2 - c.y) / 1000),
+    pz = math.ceil((size.z / 2 + c.z) / 1000), nz = math.floor((size.z / 2 - c.z) / 1000) }
+end
+local function buildStorageOf(st)
+  return ConvertIDTo64Bit(GetComponentData(st, "buildstorage")) or 0
+end
+local function ruleDef(id)
+  local S = X4OnlineSettings
+  local d = id and id > 0 and S and S.tradeRuleDef and S.tradeRuleDef(id)
+  if not d then return -1 end
+  d.name = (d.name:gsub("^X4O %d+: ", ""))
+  d.factions = X.wire.array(d.factions or {})
+  return d
+end
+local function ruleSig(d)
+  if type(d) ~= "table" then return "none" end
+  local fs = {}
+  for _, x in ipairs(f(d, "factions") or {}) do fs[#fs + 1] = tostring(x) end
+  table.sort(fs)
+  return tostring(f(d, "name") or "") .. "|" .. tostring(f(d, "white") == true) .. "|" .. table.concat(fs, ",")
+end
+local function rulesOf(st, wares)
+  local t, list = {}, { "" }
+  for _, w in ipairs(wares or {}) do list[#list + 1] = w end
+  for _, w in ipairs(list) do
+    for _, rt in ipairs({ "buy", "sell" }) do
+      if C.HasContainerOwnTradeRule(st, rt, w) then t[rt .. "|" .. w] = ruleDef(C.GetContainerTradeRuleID(st, rt, w)) end
+    end
+  end
+  return t
+end
+T.plotOf, T.buildStorageOf, T.ruleSig = plotOf, buildStorageOf, ruleSig
+
+function T.read(st)
+  local wares, tradewares = waresOf(st)
+  local bmp = C.GetContainerBuildMethod(st)
+  local s = { w = {}, tw = {}, gpf = round(C.GetContainerGlobalPriceFactor(st), 0.001), bpf = round(C.GetContainerBuildPriceFactor(st), 0.001),
+    bm = bmp ~= nil and ffi.string(bmp) or "" }
+  for _, w in ipairs(tradewares) do s.tw[#s.tw + 1] = w end
+  table.sort(s.tw)
+  s.tw = X.wire.array(s.tw)
+  for _, w in ipairs(wares) do
+    local e = { b = C.GetContainerWareIsBuyable(st, w), s = C.GetContainerWareIsSellable(st, w) }
+    if C.HasContainerBuyLimitOverride(st, w) then e.bl = C.GetContainerBuyLimit(st, w) end
+    if C.HasContainerSellLimitOverride(st, w) then e.sl = C.GetContainerSellLimit(st, w) end
+    if HasContainerWarePriceOverride(st, w, true) then e.pb = round(GetContainerWarePrice(st, w, true), 0.01) end
+    if HasContainerWarePriceOverride(st, w, false) then e.ps = round(GetContainerWarePrice(st, w, false), 0.01) end
+    s.w[w] = e
+  end
+  s.wf = C.ShouldContainerFillWorkforceCapacity(st)
+  local okM, pm = pcall(modulesOf, st)
+  if okM then s.pm = pm end
+  local okS, su = pcall(supplyOf, st)
+  if okS then s.su = su end
+  local okL, lo = pcall(function() return C.GetStationModuleLoadoutLevel(st) end)
+  if okL and lo then s.lo = round(lo, 0.01) end
+  local okP, pl = pcall(plotOf, st)
+  if okP then s.pl = pl end
+  local okB, bs = pcall(buildStorageOf, st)
+  if okB and bs ~= 0 then s.bs = true end
+  local okR, tr = pcall(rulesOf, st, wares)
+  if okR then s.tr = tr end
+  return s
+end
+
+T.idSent = {}
+T.ids = { sent = 0, got = 0, set = 0 }
+local function stationIdentity(st)
+  local lid = ConvertStringToLuaID(tostring(st))
+  return { nm = tostring(GetComponentData(lid, "name") or ""), ds = tostring(GetComponentData(lid, "description") or "") }
+end
+local function sendIdentities()
+  if not (X.session and (X.session.role == "joiner" or X.session.role == "host") and X.slot) then return end
+  local list = board("$x4o_ownst")
+  if type(list) ~= "table" then return end
+  X.rates(T.R)
+  local now = getElapsedTime()
+  for _, r in ipairs(list) do
+    local st, k = id64(f(r, "s")), tostring(f(r, "k") or "")
+    if st ~= 0 and k ~= "" then
+      local ok, id = pcall(stationIdentity, st)
+      if ok then
+        local sig = id.nm .. "\n" .. id.ds
+        local last = T.idSent[k]
+        if not last or last.sig ~= sig or now - last.at > T.R.stationIdResend then
+          X.netSendRecord("all", "sid", { k = k, c = tostring(f(r, "c") or ""), m = tostring(f(r, "m") or ""), nm = id.nm, ds = id.ds })
+          T.idSent[k] = { sig = sig, at = now }
+          T.ids.sent = T.ids.sent + 1
+        end
+      end
+    end
+  end
+end
+T.waiting = {}
+T.stats.retried, T.stats.dropped = 0, 0
+local function askFind(v, from, kind, tries)
+  T.n = T.n + 1
+  T.pending[T.n] = { v = v, from = from, kind = kind, tries = tries or 0 }
+  T.pending[T.n - 50] = nil
+  AddUITriggeredEvent("X4Online_StSet", "Find", { n = T.n, k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or "") })
+end
+local function waitKey(kind, v) return kind .. "|" .. tostring(f(v, "k") or "") end
+local function receive(v, from, kind)
+  T.waiting[waitKey(kind, v)] = nil
+  askFind(v, from, kind, 0)
+end
+local function missed(p)
+  local tries = (p.tries or 0) + 1
+  X.rates(T.R)
+  if tries > T.R.stationMissTries then T.stats.dropped = T.stats.dropped + 1; return end
+  T.waiting[waitKey(p.kind, p.v)] = { v = p.v, from = p.from, kind = p.kind, tries = tries, at = getElapsedTime() }
+end
+X.onFrame(function()
+  if next(T.waiting) == nil then return end
+  local now = getElapsedTime()
+  for key, w in pairs(T.waiting) do
+    if now >= w.at + T.R.stationMissAgain then
+      T.waiting[key] = nil
+      T.stats.retried = T.stats.retried + 1
+      askFind(w.v, w.from, w.kind, w.tries)
+    end
+  end
+end)
+X.onNet("sid", function(v, from)
+  if not (X.session and (X.session.role == "host" or X.session.role == "joiner")) then return end
+  T.ids.got = T.ids.got + 1
+  receive(v, from, "sid")
+end)
+local function identityDo(st, v)
+  local want = { nm = tostring(f(v, "nm") or ""), ds = tostring(f(v, "ds") or "") }
+  local okh, have = pcall(stationIdentity, st)
+  if not okh then return 0 end
+  local n = 0
+  local function calls()
+    local lid = ConvertStringToLuaID(tostring(st))
+    if want.nm ~= "" and want.nm ~= have.nm then SetComponentName(lid, want.nm); n = n + 1 end
+    if want.ds ~= have.ds then C.SetComponentDescription(st, want.ds); n = n + 1 end
+  end
+  if not (X.asOwner and X.ownerReady and X.ownerReady() and X.asOwner(st, "container", calls)) then pcall(calls) end
+  T.ids.set = T.ids.set + n
+  local okn, after = pcall(stationIdentity, st)
+  AddUITriggeredEvent("X4Online_StSet", "Identity", { k = tostring(f(v, "k") or ""), n = n, nm = okn and after.nm or "", want = want.nm })
+  return n
+end
+
+RegisterEvent("X4Online.StationScan", function()
+  pcall(sendIdentities)
+  if not (X.session and X.session.role == "joiner" and X.slot) then return end
+  T.stats.scans = T.stats.scans + 1
+  local now = getElapsedTime()
+  local list = board("$x4o_ownst")
+  if type(list) ~= "table" then return end
+  local seen = {}
+  for _, r in ipairs(list) do
+    local st, k = id64(f(r, "s")), tostring(f(r, "k") or "")
+    if st ~= 0 and k ~= "" then
+      seen[k] = true
+      T.keys[idkey(st)] = { k = k, c = tostring(f(r, "c") or ""), m = tostring(f(r, "m") or "") }
+      local ok, s = pcall(T.read, st)
+      if ok then
+        T.bsSeen = T.bsSeen or {}
+        if s.bs then T.bsSeen[k] = true elseif T.bsSeen[k] then s.bsr = true end
+        local sig = X.wire.encode(s)
+        local last = T.sent[k]
+        if not last or last.sig ~= sig or now - last.at > T.R.stsResend then
+          local key = T.keys[idkey(st)]
+          X.netSendRecord(1, "sts", { k = key.k, c = key.c, m = key.m, s = s })
+          T.sent[k] = { sig = sig, at = now }
+          T.stats.sent = T.stats.sent + 1
+        end
+      else
+        DebugError("[X4Online] stationset: " .. tostring(s))
+      end
+    end
+  end
+  for k in pairs(T.sent) do if not seen[k] then T.sent[k] = nil end end
+end)
+
+local function budgetTo(op, container, amount)
+  if not (X.session and X.session.role == "joiner") then return end
+  local key = T.keys[idkey(container)]
+  if not key or type(amount) ~= "number" then return end
+  AddUITriggeredEvent("X4Online_Money", "Stm", { k = key.k, c = key.c, m = key.m, op = op, a = math.floor(amount + 0.5) })
+  T.stats.money = T.stats.money + 1
+end
+local function wrap(name, op, amountArg, containerArg)
+  local orig = _G[name]
+  if type(orig) ~= "function" then return end
+  _G[name] = function(...)
+    local r = { orig(...) }
+    local a = { ... }
+    pcall(budgetTo, op, a[containerArg], tonumber(a[amountArg]) or 0)
+    return unpack(r)
+  end
+end
+wrap("SetMinBudget", "min", 2, 1)
+wrap("SetMaxBudget", "max", 2, 1)
+
+T.mgr = { sent = 0, got = 0, done = 0, failed = 0 }
+local function seed64(seed)
+  local s = tostring(seed):gsub("ULL$", ""):gsub("LL$", "")
+  if not s:match("^%-?%d+$") then return nil end
+  local ok, v = pcall(function() return loadstring("return " .. s .. (s:sub(1, 1) == "-" and "LL" or "ULL"))() end)
+  return ok and v and ffi.cast("uint64_t", v) or nil
+end
+local function seedText(seed)
+  local v = seed64(seed)
+  return v and (tostring(v):gsub("ULL$", "")) or tostring(seed)
+end
+local function seedSigned(seed)
+  local v = seed64(seed)
+  return v and (tostring(ffi.cast("int64_t", v)):gsub("LL$", "")) or tostring(seed)
+end
+function T.sendManager(station, ship, seed)
+  if not (X.session and X.session.role == "joiner") then return false end
+  local key = T.keys[idkey(station)]
+  if not key then return false end
+  local sc, sm = GetComponentData(ConvertStringToLuaID(tostring(ship)), "idcode", "macro")
+  if type(seed) == "table" then seed = seed.seed or seed.person or seed[1] end
+  local us = seedText(seed)
+  local okN, name = pcall(function() return ffi.string(C.GetPersonName(seed64(us), ConvertStringTo64Bit(tostring(ship)))) end)
+  X.netSendRecord(1, "stmg", { k = key.k, c = key.c, m = key.m, sk = X.keyOf(ship, sc, sm), sc = tostring(sc or ""), sm = tostring(sm or ""),
+    seed = us, ss = seedSigned(us), name = okN and name or "" })
+  T.mgr.sent = T.mgr.sent + 1
+  return true
+end
+X.onFrame(function()
+  if T.mgrHooked or not (X.session and X.session.role == "joiner") then return end
+  for _, m in ipairs(Menus or {}) do
+    if m.name == "MapMenu" and type(m.buttonCrewTransferConfirm) == "function" then
+      local orig = m.buttonCrewTransferConfirm
+      m.buttonCrewTransferConfirm = function(...)
+        pcall(function()
+          local d = m.contextMenuData and m.contextMenuData.crew
+          if d and d.right and d.right.isstation and d.right.isplayerowned and d.right.replaceCaptain and d.right.newCaptain then
+            T.sendManager(m.contextMenuData.rightShip, m.contextMenuData.leftShip, d.right.newCaptain)
+          end
+        end)
+        return orig(...)
+      end
+      T.mgrHooked = true
+      return
+    end
+  end
+end)
+
+X.onNet("stmg", function(v, from)
+  if not (X.session and X.session.role == "host") then return end
+  T.mgr.got = T.mgr.got + 1
+  AddUITriggeredEvent("X4Online_StSet", "Manager", { k = tostring(f(v, "k") or ""), c = tostring(f(v, "c") or ""), m = tostring(f(v, "m") or ""),
+    sk = tostring(f(v, "sk") or ""), sc = tostring(f(v, "sc") or ""), sm = tostring(f(v, "sm") or ""), seed = tostring(f(v, "seed") or ""), ss = tostring(f(v, "ss") or ""),
+    name = tostring(f(v, "name") or ""), from = from })
+end)
+
+local refused = ""
+local function managerDo(q, again, oldMgr)
+  local st, ship, seed = id64(f(q, "st")), id64(f(q, "ship")), seed64(f(q, "seed") or "")
+  if st == 0 or ship == 0 or not seed then T.mgr.failed = T.mgr.failed + 1; return end
+  local why = ""
+  refused = ""
+  local later = false
+  local madeNpc = nil
+  local npcOk = false
+  local okL, here = pcall(function() return ffi.string(C.GetPersonName(seed, ship)) end)
+  here = okL and here or ""
+  local function call()
+    local actor = ffi.new("GenericActor", { entity = 0, personcontrollable = ship, personseed = seed })
+    local r = ffi.string(C.AssignHiredActor(actor, st, "manager", nil, false))
+    why = (again and (again .. "; post free, again: ") or "") .. r
+    if r == "postoccupied" and not again then
+      local old = GetComponentData(ConvertStringToLuaID(tostring(st)), "tradenpc")
+      local oldID = old and ConvertIDTo64Bit(old) or 0
+      local moved = ""
+      if oldID ~= 0 then
+        local a2 = ffi.new("GenericActor", { entity = oldID, personcontrollable = 0, personseed = 0 })
+        moved = ffi.string(C.AssignHiredActor(a2, ship, nil, "service", false))
+      end
+      why = why .. "; old manager onto the ship: " .. (moved == "" and "ok" or moved)
+      if moved == "" then
+        later = true
+      else
+        refused = moved
+      end
+    end
+    if later then return end
+    local now = GetComponentData(ConvertStringToLuaID(tostring(st)), "tradenpc")
+    if refused == "" and not now then
+      local okE, ent = pcall(function() return C.CreateNPCFromPerson(seed, ship) end)
+      if okE and ent and ent ~= 0 then
+        madeNpc = ent
+        local a3 = ffi.new("GenericActor", { entity = ent, personcontrollable = 0, personseed = 0 })
+        local r3 = ffi.string(C.AssignHiredActor(a3, st, "manager", nil, false))
+        why = why .. "; as an NPC: " .. (r3 == "" and "ok" or r3)
+        local want = tostring(f(q, "name") or "")
+        if r3 == "" then
+          npcOk = true
+          if want ~= "" then pcall(SetComponentName, ConvertStringTo64Bit(tostring(ent)), want) end
+        end
+      else
+        why = why .. "; no NPC made from the person (" .. tostring(ent) .. ")"
+      end
+    end
+  end
+  local ready, notReady = false, "no owner swap in this bridge"
+  if X.asOwner and X.ownerReady then ready, notReady = X.ownerReady() end
+  local swapped, res = false, notReady
+  if ready then swapped, res = X.asOwner(st, "container", call) end
+  if not swapped then
+    local reason = tostring(res or "")
+    if not ready or reason:find("^not swapped") or reason:find("^no owner swap") then
+      pcall(call)
+      why = why .. "; called directly (owner swap: " .. reason .. ")"
+    else
+      why = why .. "; failed inside the owner swap: " .. reason
+    end
+  end
+  local function ownerOf(id)
+    local okO, o = pcall(GetComponentData, ConvertStringToLuaID(tostring(id)), "owner")
+    return okO and tostring(o) or "?"
+  end
+  why = why .. "; owners: station " .. ownerOf(st) .. ", ship " .. ownerOf(ship)
+  if later then
+    T.mgr.again = { q = q, why = why, old = GetComponentData(ConvertStringToLuaID(tostring(st)), "tradenpc"), st = st, untilT = getElapsedTime() + T.R.managerAgain }
+    return
+  end
+  local mgr = GetComponentData(ConvertStringToLuaID(tostring(st)), "tradenpc")
+  local mname = mgr and GetComponentData(mgr, "name") or ""
+  local function isMade(m, ent) return m ~= nil and ent ~= nil and tonumber(ConvertIDTo64Bit(m)) == tonumber(ent) end
+  local ok = (mname ~= "" and (mname == tostring(f(q, "name") or "") or mname == here)) or isMade(mgr, madeNpc)
+  if refused ~= "" then
+    T.mgr.refused = (T.mgr.refused or 0) + 1
+    AddUITriggeredEvent("X4Online_StSet", "ManagerSet", { k = tostring(f(q, "k") or ""), ok = 0, kept = 1, refused = refused, from = tonumber(f(q, "from")) or 0,
+      manager = tostring(mname), want = tostring(f(q, "name") or ""), why = why, swapped = swapped and 1 or 0 })
+    return
+  end
+  if ok then T.mgr.done = T.mgr.done + 1
+  elseif mname == "" then
+    local t0 = getElapsedTime()
+    T.mgr.wait = { st = st, names = { tostring(f(q, "name") or ""), here }, k = tostring(f(q, "k") or ""), why = why, ent = madeNpc, old = oldMgr, untilT = t0 + T.R.managerWait,
+      q = q, seed = seed, ship = ship, npcAt = t0 + T.R.managerWait / 2, npcTried = npcOk }
+    return
+  else T.mgr.failed = T.mgr.failed + 1 end
+  local kept = why:find("postoccupied", 1, true) and (why:find("onto the ship: ok", 1, true) and 1 or 0) or -1
+  AddUITriggeredEvent("X4Online_StSet", "ManagerSet", { k = tostring(f(q, "k") or ""), ok = ok and 1 or 0, kept = kept, manager = tostring(mname),
+    want = tostring(f(q, "name") or ""), why = why, swapped = swapped and 1 or 0 })
+end
+RegisterEvent("X4Online.StMgrDo", function()
+  for _, q in ipairs(X.drain("$x4o_stmgr")) do managerDo(q) end
+end)
+
+local function managerNpc(w)
+  local function make()
+    local okE, ent = pcall(function() return C.CreateNPCFromPerson(w.seed, w.ship) end)
+    if okE and ent and ent ~= 0 then
+      w.ent = ent
+      local a3 = ffi.new("GenericActor", { entity = ent, personcontrollable = 0, personseed = 0 })
+      local r3 = ffi.string(C.AssignHiredActor(a3, w.st, "manager", nil, false))
+      w.why = w.why .. "; as an NPC: " .. (r3 == "" and "ok" or r3)
+      if r3 == "" and w.names[1] ~= "" then pcall(SetComponentName, ConvertStringTo64Bit(tostring(ent)), w.names[1]) end
+    else
+      w.why = w.why .. "; no NPC made from the person (" .. tostring(ent) .. ")"
+    end
+  end
+  local ready, notReady = false, "no owner swap in this bridge"
+  if X.asOwner and X.ownerReady then ready, notReady = X.ownerReady() end
+  local swapped, res = false, notReady
+  if ready then swapped, res = X.asOwner(w.st, "container", make) end
+  if not swapped then
+    local reason = tostring(res or "")
+    if not ready or reason:find("^not swapped") or reason:find("^no owner swap") then
+      pcall(make)
+    else
+      w.why = w.why .. "; NPC failed inside the owner swap: " .. reason
+    end
+  end
+end
+
+local mgrNext = 0
+X.onFrame(function()
+  local a = T.mgr.again
+  if a then
+    local mgr = GetComponentData(ConvertStringToLuaID(tostring(a.st)), "tradenpc")
+    if not mgr or tostring(mgr) ~= tostring(a.old) or getElapsedTime() > a.untilT then
+      if not a.reownAt then
+        a.reownAt = getElapsedTime()
+        AddUITriggeredEvent("X4Online_StSet", "Reown", {})
+      elseif getElapsedTime() >= a.reownAt + 0.5 then
+        T.mgr.again = nil
+        managerDo(a.q, a.why, a.old)
+      end
+    end
+    return
+  end
+  local w = T.mgr.wait
+  if not w then return end
+  local now = getElapsedTime()
+  if now < mgrNext then return end
+  mgrNext = now + 1
+  local mgr = GetComponentData(ConvertStringToLuaID(tostring(w.st)), "tradenpc")
+  if not mgr and not w.npcTried and w.seed and now >= (w.npcAt or 0) then
+    w.npcTried = true
+    w.why = w.why .. "; the post still empty after " .. tostring(math.floor(now - (w.npcAt - T.R.managerWait / 2))) .. " s"
+    managerNpc(w)
+    mgr = GetComponentData(ConvertStringToLuaID(tostring(w.st)), "tradenpc")
+  end
+  local mname = mgr and GetComponentData(mgr, "name") or ""
+  local ok = (mname ~= "" and (mname == w.names[1] or mname == w.names[2]))
+    or (mgr ~= nil and w.ent ~= nil and tonumber(ConvertIDTo64Bit(mgr)) == tonumber(w.ent))
+  if not ok and mgr ~= nil and w.ent ~= nil and w.old ~= nil and tostring(mgr) ~= tostring(w.old) then
+    if w.names[1] ~= "" then pcall(SetComponentName, ConvertIDTo64Bit(mgr), w.names[1]) end
+    mname = GetComponentData(mgr, "name") or mname
+    ok = true
+    w.why = w.why .. "; a new manager in the freed post, named as chosen"
+  end
+  if ok or now > w.untilT then
+    T.mgr.wait = nil
+    if ok then T.mgr.done = T.mgr.done + 1 else T.mgr.failed = T.mgr.failed + 1 end
+    local kept = w.why:find("postoccupied", 1, true) and (w.why:find("onto the ship: ok", 1, true) and 1 or 0) or -1
+    AddUITriggeredEvent("X4Online_StSet", "ManagerSet", { k = w.k, ok = ok and 1 or 0, kept = kept, manager = tostring(mname), want = w.names[1],
+      why = w.why .. (ok and "; there after a wait" or "; post still empty after 30 s"), swapped = 0 })
+  end
+end)
+
+local held_of
+local function apply(st, s, from)
+  local want, have = {}, {}
+  for _, w in ipairs(f(s, "tw") or {}) do want[tostring(w)] = true end
+  local _, tw = waresOf(st)
+  for _, w in ipairs(tw) do have[w] = true end
+  for w in pairs(want) do if not have[w] then C.AddTradeWare(st, w) end end
+  for w in pairs(have) do if not want[w] then C.RemoveTradeWare(st, w) end end
+  local wares = f(s, "w") or {}
+  local function setAll()
+    for w, e in pairs(wares) do
+      w = tostring(w):gsub("^%$", "")
+      local b, sl, bl, pb, ps = f(e, "b") == true, f(e, "sl"), f(e, "bl"), f(e, "pb"), f(e, "ps")
+      C.SetContainerWareIsBuyable(st, w, b)
+      C.SetContainerWareIsSellable(st, w, f(e, "s") == true)
+      if bl then C.SetContainerBuyLimitOverride(st, w, tonumber(bl)) elseif C.HasContainerBuyLimitOverride(st, w) then C.ClearContainerBuyLimitOverride(st, w) end
+      if sl then C.SetContainerSellLimitOverride(st, w, tonumber(sl)) elseif C.HasContainerSellLimitOverride(st, w) then C.ClearContainerSellLimitOverride(st, w) end
+      if pb then SetContainerWarePriceOverride(st, w, true, tonumber(pb)) elseif HasContainerWarePriceOverride(st, w, true) then ClearContainerWarePriceOverride(st, w, true) end
+      if ps then SetContainerWarePriceOverride(st, w, false, tonumber(ps)) elseif HasContainerWarePriceOverride(st, w, false) then ClearContainerWarePriceOverride(st, w, false) end
+    end
+    local gpf, bpf, bm = tonumber(f(s, "gpf")), tonumber(f(s, "bpf")), tostring(f(s, "bm") or "")
+    if gpf then C.SetContainerGlobalPriceFactor(st, gpf) end
+    if bpf then C.SetContainerBuildPriceFactor(st, bpf) end
+    if bm ~= "" then C.SetContainerBuildMethod(st, bm) end
+    local wf = f(s, "wf")
+    if wf ~= nil and (wf == true) ~= C.ShouldContainerFillWorkforceCapacity(st) then C.SetContainerWorkforceFillCapacity(st, wf == true) end
+    local wantPm = f(s, "pm")
+    if type(wantPm) == "table" then
+      local _, here = modulesOf(st)
+      for mac, e in pairs(wantPm) do
+        mac = tostring(mac):gsub("^%$", "")
+        local list, p = here[mac] or {}, tonumber(f(e, "p")) or 0
+        for i, m in ipairs(list) do
+          local want = i <= p
+          if m.paused ~= want then
+            if m.prod then C.PauseProductionModule(m.id, want) else C.PauseProcessingModule(m.id, want) end
+          end
+        end
+      end
+    end
+    local su = f(s, "su")
+    if type(su) == "table" then
+      for t, on in pairs(f(su, "m") or {}) do
+        t = tostring(t):gsub("^%$", "")
+        if (on == true) ~= C.IsSupplyManual(st, t) then C.SetSupplyManual(st, t, on == true) end
+      end
+      local list = {}
+      for mac, a in pairs(f(su, "o") or {}) do list[#list + 1] = { tostring(mac):gsub("^%$", ""), tonumber(a) or 0 } end
+      local o = ffi.new("SupplyOverride[?]", math.max(1, #list))
+      local keep = {}
+      for i, e in ipairs(list) do
+        keep[i] = ffi.new("char[?]", #e[1] + 1, e[1])
+        o[i - 1].macro, o[i - 1].amount = keep[i], e[2]
+      end
+      C.UpdateSupplyOverrides(st, o, #list)
+    end
+    local lo = tonumber(f(s, "lo"))
+    if lo and math.abs(C.GetStationModuleLoadoutLevel(st) - lo) > 0.005 then C.SetStationModuleLoadoutLevel(st, lo) end
+    local pl = f(s, "pl")
+    if type(pl) == "table" then
+      local have = plotOf(st)
+      local function d(k) return ((tonumber(f(pl, k)) or have[k]) - have[k]) * 1000 end
+      local pos, neg = ffi.new("Coord3D", { d("px"), d("py"), d("pz") }), ffi.new("Coord3D", { d("nx"), d("ny"), d("nz") })
+      if pos.x ~= 0 or pos.y ~= 0 or pos.z ~= 0 or neg.x ~= 0 or neg.y ~= 0 or neg.z ~= 0 then C.ExtendBuildPlot(st, pos, neg, true) end
+    end
+    if f(s, "bsr") == true then
+      local bs = buildStorageOf(st)
+      if bs ~= 0 then C.RemoveBuildStorage(bs) end
+    end
+    local tr = f(s, "tr")
+    if type(tr) == "table" then
+      local want = {}
+      for key, d in pairs(tr) do want[(tostring(key):gsub("^%$", ""))] = d end
+      for key in pairs(rulesOf(st, (waresOf(st)))) do
+        if want[key] == nil then
+          local rt, w = key:match("^(%a+)|(.*)$")
+          C.SetContainerTradeRule(st, -1, rt, w, false)
+        end
+      end
+      local S = X4OnlineSettings
+      for key, d in pairs(want) do
+        local rt, w = key:match("^(%a+)|(.*)$")
+        if rt then
+          local id = (type(d) == "table" and S and S.tradeRuleCopy) and S.tradeRuleCopy(from or 2, d) or -1
+          C.SetContainerTradeRule(st, (id and id > 0) and id or -1, rt, w, true)
+        end
+      end
+    end
+  end
+  local swapped = false
+  if X.asOwner then
+    local ok, e = X.asOwner(st, "container", setAll)
+    swapped = ok
+    if not ok then T.stats.ownerOff = tostring(e) end
+  end
+  if not swapped then setAll() end
+  T.stats.ownerSwap = swapped and 1 or 0
+  return held_of(st, s)
+end
+
+held_of = function(st, s)
+  local refused, n, held = {}, 0, 0
+  local function check(what, ok) n = n + 1; if ok then held = held + 1 else refused[#refused + 1] = what end end
+  local want = {}
+  for _, w in ipairs(f(s, "tw") or {}) do want[tostring(w)] = true end
+  local wares = f(s, "w") or {}
+  local gpf, bpf, bm = tonumber(f(s, "gpf")), tonumber(f(s, "bpf")), tostring(f(s, "bm") or "")
+  local now = T.read(st)
+  local fb = {}
+  for w, e in pairs(wares) do
+    w = tostring(w):gsub("^%$", "")
+    local h = now.w[w] or {}
+    local bOk = h.b == (f(e, "b") == true)
+    check(w .. ".b", bOk)
+    check(w .. ".s", h.s == (f(e, "s") == true))
+    local blOk = true
+    if f(e, "bl") then blOk = h.bl == tonumber(f(e, "bl")); check(w .. ".bl", blOk) end
+    if f(e, "sl") then check(w .. ".sl", h.sl == tonumber(f(e, "sl"))) end
+    if f(e, "pb") then check(w .. ".pb", h.pb and math.abs(h.pb - tonumber(f(e, "pb"))) < 0.02) end
+    if f(e, "ps") then check(w .. ".ps", h.ps and math.abs(h.ps - tonumber(f(e, "ps"))) < 0.02) end
+    if not bOk or not blOk then fb[w] = { w = w, b = (f(e, "b") == true) and 1 or 0, s = (f(e, "s") == true) and 1 or 0, bl = tonumber(f(e, "bl")) or -1 } end
+  end
+  for w in pairs(want) do local ok = false; for _, x in ipairs(now.tw) do if x == w then ok = true end end; check("tw." .. w, ok) end
+  if gpf then check("gpf", math.abs(now.gpf - gpf) < 0.002) end
+  if bpf then check("bpf", math.abs(now.bpf - bpf) < 0.002) end
+  if bm ~= "" then check("bm", now.bm == bm) end
+  if f(s, "wf") ~= nil then check("wf", now.wf == (f(s, "wf") == true)) end
+  local wantPm = f(s, "pm")
+  if type(wantPm) == "table" and type(now.pm) == "table" then
+    for mac, e in pairs(wantPm) do
+      mac = tostring(mac):gsub("^%$", "")
+      local h = now.pm[mac]
+      check("pm." .. mac, h ~= nil and h.p == math.min(tonumber(f(e, "p")) or 0, h.n))
+    end
+  end
+  local su = f(s, "su")
+  T.su = { n = 0, h = 0 }
+  if type(su) == "table" and type(now.su) == "table" then
+    local function sck(what, ok) T.su.n = T.su.n + 1; if ok then T.su.h = T.su.h + 1 end; check(what, ok) end
+    for t, on in pairs(f(su, "m") or {}) do
+      t = tostring(t):gsub("^%$", "")
+      sck("su." .. t, now.su.m[t] == (on == true))
+    end
+    for mac, a in pairs(f(su, "o") or {}) do
+      mac = tostring(mac):gsub("^%$", "")
+      sck("su." .. mac, now.su.o[mac] == tonumber(a))
+    end
+  end
+  local r = {}
+  local lo = tonumber(f(s, "lo"))
+  if lo then r.lo = (now.lo and math.abs(now.lo - lo) < 0.011) and 1 or 0; check("lo", r.lo == 1) end
+  local pl = f(s, "pl")
+  if type(pl) == "table" and type(now.pl) == "table" then
+    r.pl = 1
+    for _, k in ipairs({ "px", "nx", "py", "ny", "pz", "nz" }) do if tonumber(f(pl, k)) ~= now.pl[k] then r.pl = 0 end end
+    check("pl", r.pl == 1)
+  end
+  if f(s, "bsr") == true then r.bs = now.bs and 0 or 1; check("bsr", r.bs == 1) end
+  local tr = f(s, "tr")
+  if type(tr) == "table" then
+    r.tr, r.trn = 1, 0
+    for key, d in pairs(tr) do
+      key = tostring(key):gsub("^%$", "")
+      r.trn = r.trn + 1
+      if ruleSig((now.tr or {})[key]) ~= ruleSig(d) then r.tr = 0; check("tr." .. key, false) else check("tr." .. key, true) end
+    end
+  end
+  T.r97 = T.r97 or {}
+  T.r97[idkey(st)] = r
+  return n, held, refused, fb
+end
+
+X.onNet("sts", function(v, from)
+  if not (X.session and X.session.role == "host") then return end
+  T.stats.got = T.stats.got + 1
+  receive(v, from, "sts")
+end)
+
+T.recheck = {}
+RegisterEvent("X4Online.StSetStation", function(_, n)
+  n = tonumber(n)
+  local p = n and T.pending[n]
+  if not p then return end
+  T.pending[n] = nil
+  local st = id64(f(board("$x4o_stfind"), tostring(n)))
+  if st == 0 then T.stats.missing = T.stats.missing + 1; missed(p); return end
+  if p.kind == "sid" then pcall(identityDo, st, p.v); return end
+  local ok, cnt, held, refused, fb = pcall(apply, st, f(p.v, "s") or {}, p.from)
+  if not ok then DebugError("[X4Online] stationset: " .. tostring(cnt)); return end
+  T.stats.applied = T.stats.applied + 1
+  local k = tostring(f(p.v, "k") or "")
+  local nfb = 0
+  for _ in pairs(fb or {}) do nfb = nfb + 1 end
+  if nfb > 0 then
+    T.recheck[idkey(st)] = { k = k, s = f(p.v, "s") or {} }
+    T.stats.fallback = (T.stats.fallback or 0) + nfb
+  end
+  AddUITriggeredEvent("X4Online_StSet", "Applied", { k = k, n = cnt, held = held, refused = table.concat(refused, " "), fb = fb or {}, nfb = nfb, fi = n, sun = T.su and T.su.n or 0, suh = T.su and T.su.h or 0 })
+end)
+
+RegisterEvent("X4Online.StSetRecheck", function(_, comp)
+  local st = ConvertStringTo64Bit(tostring(comp))
+  local r = T.recheck[idkey(st)]
+  if not r then return end
+  T.recheck[idkey(st)] = nil
+  local ok, cnt, held, refused = pcall(held_of, st, r.s)
+  if not ok then DebugError("[X4Online] stationset recheck: " .. tostring(cnt)); return end
+  AddUITriggeredEvent("X4Online_StSet", "Applied", { k = r.k, n = cnt, held = held, refused = table.concat(refused, " "), fb = {}, nfb = 0, rechecked = 1, sun = T.su and T.su.n or 0, suh = T.su and T.su.h or 0 })
+end)
+
+T.keep, T.keepStats = {}, { read = 0, applied = 0, failed = 0 }
+RegisterEvent("X4Online.StKeepRead", function()
+  T.keep = {}
+  for _, c in ipairs(board("$x4o_stkeepList") or {}) do
+    local st = id64(c)
+    if st ~= 0 then
+      local ok, s = pcall(T.read, st)
+      if ok then T.keep[idkey(st)] = { st = st, s = s }; T.keepStats.read = T.keepStats.read + 1
+      else T.keepStats.failed = T.keepStats.failed + 1; DebugError("[X4Online] stationset keep read: " .. tostring(s)) end
+    end
+  end
+end)
+RegisterEvent("X4Online.StKeepHost", function(_, slot)
+  local n = 0
+  for _, c in ipairs(board("$x4o_stkeepHost") or {}) do
+    local st = id64(c)
+    if st ~= 0 then
+      local ok, s = pcall(T.read, st)
+      local okc, code = pcall(GetComponentData, ConvertStringToLuaID(tostring(st)), "idcode")
+      if ok and okc and code then
+        s.tr = nil
+        local json = X.wire.encode(s)
+        if json then
+          AddUITriggeredEvent("X4Online_StationSet", "Kept", { slot = tonumber(slot) or 0, c = tostring(code), j = json })
+          n = n + 1
+        end
+      end
+    end
+  end
+  DebugError(string.format("[X4Online] stationset: the settings of %d stations of slot %s go into its join save", n, tostring(slot)))
+end)
+RegisterEvent("X4Online.StKeepApply", function()
+  local carried = 0
+  for _, pair in ipairs(board("$x4o_stkeepJson") or {}) do
+    local code, json = pair[1], pair[2]
+    for _, c in ipairs(board("$x4o_stkeepList") or {}) do
+      local st = id64(c)
+      local okc, cc = pcall(GetComponentData, ConvertStringToLuaID(tostring(st)), "idcode")
+      if st ~= 0 and okc and tostring(cc) == tostring(code) then
+        local s = X.wire.decode(tostring(json))
+        if type(s) == "table" then
+          local ok, err = pcall(apply, st, s, nil)
+          if ok then
+            carried = carried + 1; T.keepStats.applied = T.keepStats.applied + 1
+            local okR, got = pcall(T.read, st)
+            local we, ge = type(s.w) == "table" and s.w.energycells, okR and type(got.w) == "table" and got.w.energycells
+            if we then
+              DebugError(string.format("[X4Online] stationset: carried to %s: energy cells buy price %s (read back %s), buy limit %s (%s), price factor %s (%s)",
+                tostring(code), tostring(we.pb), tostring(ge and ge.pb), tostring(we.bl), tostring(ge and ge.bl), tostring(s.gpf), tostring(okR and got.gpf)))
+            end
+          else T.keepStats.failed = T.keepStats.failed + 1; DebugError("[X4Online] stationset keep apply: " .. tostring(err)) end
+        end
+      end
+    end
+  end
+  if carried > 0 then DebugError(string.format("[X4Online] stationset: the join save carried the settings of %d stations", carried)) end
+  for _, e in pairs(T.keep) do
+    e.s.tr = nil
+    local ok, err = pcall(apply, e.st, e.s, nil)
+    if ok then T.keepStats.applied = T.keepStats.applied + 1
+    else T.keepStats.failed = T.keepStats.failed + 1; DebugError("[X4Online] stationset keep apply: " .. tostring(err)) end
+  end
+  T.keep = {}
+  DebugError(string.format("[X4Online] stationset: the join kept the settings of %d stations across the owner swap (%d failed)", T.keepStats.applied, T.keepStats.failed))
+end)
+
+T.cprLast = 0
+T.stats.cpr, T.stats.cprOff = 0, 0
+T.R.offersPassMs = 6000
+T.stats.passOpen, T.stats.passEnd, T.stats.passOff = 0, 0, 0
+local function offerPass(id, ms)
+  if not (X.offersPass and id and id ~= 0) then return 0, "no offer pass in this bridge" end
+  local ok, r = pcall(X.offersPass, id, ms)
+  if not ok then return 0, tostring(r) end
+  return tonumber(r) or 0, (tonumber(r) or 0) == 0 and "refused (not held)" or ""
+end
+local function compId(comp) return tonumber(ConvertStringTo64Bit(tostring(comp))) or 0 end
+RegisterEvent("X4Online.OffersPass", function(_, comp)
+  X.rates(T.R)
+  local id = compId(comp)
+  local r, why = offerPass(id, T.R.offersPassMs)
+  if r == 2 then T.stats.passOpen = T.stats.passOpen + 1 else T.stats.passOff = T.stats.passOff + 1 end
+  local back = comp
+  local okc, c = pcall(ConvertStringToLuaID, string.format("%.0f", id))
+  if okc and c then back = c end
+  AddUITriggeredEvent("X4Online_Offers", "Pass", { station = back, ok = r == 2 and 1 or 0, why = why })
+end)
+RegisterEvent("X4Online.OffersPassEnd", function(_, comp)
+  local r = offerPass(compId(comp), 0)
+  if r == 2 then T.stats.passEnd = T.stats.passEnd + 1 end
+end)
+RegisterEvent("X4Online.CopyPrices", function()
+  if not (X.session and X.session.role == "joiner") then return end
+  local list = board("$x4o_cpr")
+  if type(list) ~= "table" then return end
+  for _, r in ipairs(list) do
+    local n = tonumber(f(r, "n")) or 0
+    if n > T.cprLast then
+      T.cprLast = n
+      local st, p = id64(f(r, "s")), f(r, "p")
+      if st ~= 0 and type(p) == "table" then
+        local function setAll()
+          for _, e in ipairs(p) do
+            local w, buy, rel = tostring(e[1] or ""), tonumber(e[2]) == 1, tonumber(e[3])
+            if w ~= "" and rel then
+              local lo, hi = GetWareData(w, "minprice", "maxprice")
+              lo, hi = tonumber(lo), tonumber(hi)
+              if lo and hi and hi >= lo then
+                SetContainerWarePriceOverride(st, w, buy, lo + (rel + 1) / 2 * (hi - lo))
+              end
+            end
+          end
+        end
+        local ok, e = false, nil
+        X.rates(T.R)
+        offerPass(st, T.R.offersPassMs)
+        if X.asOwner then ok, e = X.asOwner(st, "container", setAll) end
+        if ok then T.stats.cpr = T.stats.cpr + 1 else
+          T.stats.cprOff = T.stats.cprOff + 1
+          if T.stats.cprOff <= 3 then DebugError("[X4Online] stationset: a copy's prices not set: " .. tostring(e)) end
+        end
+      end
+    end
+  end
+end)
+
+RegisterEvent("X4Online.StationGuns", function()
+  pcall(ffi.cdef, "void SetAllTurretsArmed(UniverseID defensibleid, bool arm);")
+  local n, bad = { 0, 0 }, 0
+  for _, q in ipairs(X.drain("$x4o_guns")) do
+    for i, key in ipairs({ "$off", "$on" }) do
+      for _, id in ipairs(type(q) == "table" and (q[key] or q[key:sub(2)]) or {}) do
+        local s = ConvertIDTo64Bit(id) or 0
+        if s ~= 0 and pcall(ffi.C.SetAllTurretsArmed, s, i == 2) then n[i] = n[i] + 1 else bad = bad + 1 end
+      end
+    end
+  end
+  AddUITriggeredEvent("X4Online_View", "Guns", { off = n[1], on = n[2], bad = bad })
+end)

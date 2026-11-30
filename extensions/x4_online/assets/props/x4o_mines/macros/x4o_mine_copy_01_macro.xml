@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<macros>
+  <macro name="x4o_mine_copy_01_macro" class="mine">
+    <component ref="weapon_gen_mine_01" />
+    <properties>
+      <identification name="{20201,20201}" description="{20201,20202}" deployable="1" icon="mapob_mine" inactiveicon="mapob_mine_inactive" />
+      <explosiondamage value="0" />
+      <trigger oncollision="0" />
+      <hull max="100" />
+      <effects>
+        <explosion ref="explosion_props_wps_mine_01" />
+      </effects>
+      <physics mass="3" />
+    </properties>
+  </macro>
+</macros>

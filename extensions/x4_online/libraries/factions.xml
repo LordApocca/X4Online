@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="/factions">
+    <faction id="mp_proxy" name="MP Proxy (remote player)" description="X4 Online test: ships of a remote player" shortname="MPP" prefixname="MPP" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy2" name="MP Proxy 2 (player 3)" description="X4 Online: ships of player 3" shortname="MP2" prefixname="MP2" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy3" name="MP Proxy 3 (player 4)" description="X4 Online: ships of player 4" shortname="MP3" prefixname="MP3" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy4" name="MP Proxy 4 (player 5)" description="X4 Online: ships of player 5" shortname="MP4" prefixname="MP4" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy5" name="MP Proxy 5 (player 6)" description="X4 Online: ships of player 6" shortname="MP5" prefixname="MP5" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy6" name="MP Proxy 6 (player 7)" description="X4 Online: ships of player 7" shortname="MP6" prefixname="MP6" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+    <faction id="mp_proxy7" name="MP Proxy 7 (player 8)" description="X4 Online: ships of player 8" shortname="MP7" prefixname="MP7" behaviourset="default" tags="">
+      <color ref="faction_player" />
+      <account amount="0" />
+      <icon active="faction_player" inactive="faction_player" />
+      <licences>
+        <licence type="generaluseequipment" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="generaluseship" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+        <licence type="station_gen_basic" factions="alliance antigone argon buccaneers hatikvah holyorder ministry paranid scaleplate teladi trinity" />
+      </licences>
+      <relations>
+        <relation faction="buccaneers" relation="-0.032" />
+        <relation faction="criminal" relation="-0.5" />
+        <relation faction="holyorderfanatic" relation="-1" />
+        <relation faction="khaak" relation="-1" />
+        <relation faction="outlaw" relation="-0.32" />
+        <relation faction="scaleplate" relation="-0.0032" />
+        <relation faction="xenon" relation="-1" />
+      </relations>
+    </faction>
+  </add>
+</diff>

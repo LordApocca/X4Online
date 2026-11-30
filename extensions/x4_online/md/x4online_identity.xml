@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Identity" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $bound = 0, $rebound = 0, $again = 0, $clashes = 0, $checked = 0, $last = null ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Bind" purpose="run_actions">
+      <params>
+        <param name="o" />
+        <param name="k" />
+        <param name="c" default="null" />
+        <param name="by" default="''" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="not @$o.exists">
+          <return value="false" />
+        </do_if>
+        <set_value name="$a" exact="md.X4Online_Authority.Globals" />
+        <set_value name="$lk" exact="'$' + $k" />
+        <set_value name="$was" exact="@$a.$local.{$lk}" />
+        <set_value name="$toLua" exact="[]" />
+        <do_if value="$a.$local.{$lk}? and $a.$local.{$lk} != $o">
+          <do_if value="typeof @Globals.$objects != datatype.table">
+            <set_value name="Globals.$objects" exact="table[]" />
+          </do_if>
+          <set_value name="Globals.$objects.{$lk}" exact="(if Globals.$objects.{$lk}? then Globals.$objects.{$lk} else 1) + 1" />
+          <set_value name="Globals.$stats.$again" exact="@Globals.$stats.$again + 1" />
+          <do_if value="Globals.$stats.$again le 10">
+            <debug_text text="'[X4Online] identity: key %s bound to its object number %s this session, %s (%s), by %s; the one before: %s (%s), exists %s, operational %s, docked at %s, in %s'.[$k, Globals.$objects.{$lk}, @$o.knownname, @$o.idcode, $by, @$was.knownname, @$was.idcode, @$was.exists, @$was.isoperational, @$was.dock.container.knownname, @$was.sector.knownname]" filter="general" />
+          </do_if>
+        </do_if>
+        <set_value name="$going" exact="@$was.exists and typeof @md.X4Online_Kills.Globals.$rm == datatype.table and md.X4Online_Kills.Globals.$rm.{$was}?" />
+        <do_if value="@$was.exists and $was != $o and $going">
+          <set_value name="Globals.$stats.$replaced" exact="@Globals.$stats.$replaced + 1" />
+          <do_if value="$a.$keyOf.{$was}? and $a.$keyOf.{$was} == $k">
+            <remove_value name="$a.$keyOf.{$was}" />
+            <append_to_list name="$toLua" exact="table[ $s = $was, $k = '' ]" />
+          </do_if>
+        </do_if>
+        <do_elseif value="@$was.exists and $was != $o">
+          <set_value name="Globals.$stats.$rebound" operation="add" />
+          <set_value name="Globals.$stats.$last" exact="table[ $k = $k, $old = $was, $new = $o, $at = player.age ]" />
+          <do_if value="not Globals.$movedAt?">
+            <set_value name="Globals.$movedAt" exact="table[]" />
+          </do_if>
+          <set_value name="Globals.$movedAt.{$lk}" exact="player.age" />
+          <debug_text text="'[X4Online] identity: key %s moved from %s (%s) to %s (%s), by %s'.[$k, @$was.knownname, @$was.idcode, @$o.knownname, @$o.idcode, $by]" filter="general" />
+          <do_if value="$a.$keyOf.{$was}? and $a.$keyOf.{$was} == $k">
+            <remove_value name="$a.$keyOf.{$was}" />
+            <append_to_list name="$toLua" exact="table[ $s = $was, $k = '' ]" />
+          </do_if>
+        </do_elseif>
+        <do_if value="$a.$keyOf.{$o}? and $a.$keyOf.{$o} != $k">
+          <set_value name="$old" exact="'$' + $a.$keyOf.{$o}" />
+          <do_if value="$a.$local.{$old}? and $a.$local.{$old} == $o">
+            <remove_value name="$a.$local.{$old}" />
+          </do_if>
+        </do_if>
+        <set_value name="$prevKey" exact="@$a.$keyOf.{$o}" />
+        <do_if value="($was != $o or $prevKey != $k) and ($by != 'birth' or $was)">
+          <run_actions ref="md.X4Online_Trace.Note">
+            <param name="k" value="$k" />
+            <param name="kind" value="if $was and $was != $o then 'rebind' else 'bind'" />
+            <param name="detail" value="'%s (%s) in %s by %s%s%s'.[@$o.knownname, @$o.idcode, @$o.sector.knownname, if $by == '' then '?' else $by, if $was and $was != $o then '; it named %s (%s), exists %s'.[@$was.knownname, @$was.idcode, @$was.exists] else '', if $prevKey and $prevKey != $k then '; the object had key %s'.[$prevKey] else '']" />
+          </run_actions>
+        </do_if>
+        <set_value name="$a.$keyOf.{$o}" exact="$k" />
+        <set_value name="$a.$local.{$lk}" exact="$o" />
+        <set_value name="Globals.$stats.$bound" operation="add" />
+        <do_if value="$k != '%s|%s'.[@$o.idcode, @$o.macro.id]">
+          <append_to_list name="$toLua" exact="table[ $s = $o, $k = $k ]" />
+        </do_if>
+        <do_elseif value="$prevKey and $prevKey != $k">
+          <append_to_list name="$toLua" exact="table[ $s = $o, $k = '' ]" />
+        </do_elseif>
+        <do_if value="$toLua.count gt 0">
+          <do_if value="typeof @player.entity.$x4o_keys != datatype.list">
+            <set_value name="player.entity.$x4o_keys" exact="[]" />
+          </do_if>
+          <do_for_each name="$e" in="$toLua">
+            <append_to_list name="player.entity.$x4o_keys" exact="$e" />
+          </do_for_each>
+          <raise_lua_event name="'X4Online.Keys'" />
+        </do_if>
+        <do_if value="$c and $c != '' and @$o.idcode != $c">
+          <set_value name="player.entity.$x4o_idcodes" exact="[table[ $s = $o, $c = $c ]]" />
+          <raise_lua_event name="'X4Online.SetIDCodes'" />
+          <set_value name="Globals.$stats.$codes" exact="@Globals.$stats.$codes + 1" />
+        </do_if>
+        <return value="true" />
+      </actions>
+    </library>
+
+    <library name="Check_Unique" purpose="run_actions">
+      <actions>
+        <run_actions ref="Ensure" />
+        <find_ship name="$ships" space="player.galaxy" multiple="true" recursive="true" />
+        <find_station name="$stations" space="player.galaxy" multiple="true" />
+        <set_value name="$seen" exact="table[]" />
+        <set_value name="$n" exact="0" />
+        <set_value name="$clash" exact="0" />
+        <do_for_each name="$list" in="[$ships, $stations]">
+          <do_for_each name="$x" in="$list">
+            <do_if value="@$x.isoperational and not $x.isunit and not $x.ismasstraffic and not $x.isclass.spacesuit">
+              <set_value name="$n" operation="add" />
+              <set_value name="$key" exact="'$%s|%s'.[@$x.idcode, $x.macro.id]" />
+              <do_if value="$seen.{$key}?">
+                <set_value name="$clash" operation="add" />
+                <do_if value="$clash le 10">
+                  <debug_text text="'[X4Online] identity: %s and %s share key %s'.[@$seen.{$key}.knownname, $x.knownname, $key]" filter="general" />
+                </do_if>
+              </do_if>
+              <do_else>
+                <set_value name="$seen.{$key}" exact="$x" />
+              </do_else>
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <set_value name="Globals.$stats.$checked" exact="$n" />
+        <set_value name="Globals.$stats.$clashes" exact="$clash" />
+        <debug_text text="'[X4Online] identity: %s ships and stations checked, %s share a key with another'.[$n, $clash]" filter="general" />
+        <return value="$clash" />
+      </actions>
+    </library>
+
+    <cue name="Session_Start" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$objects" exact="table[]" />
+        <set_value name="Globals.$stats.$again" exact="0" />
+      </actions>
+    </cue>
+
+    <cue name="Keys_To_Lua" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <delay exact="3s" />
+      <actions>
+        <set_value name="$list" exact="[]" />
+        <set_value name="$t" exact="@md.X4Online_Authority.Globals.$keyOf" />
+        <do_for_each name="$o" valuename="$k" in="if typeof $t == datatype.table then $t else table[]">
+          <do_if value="@$o.exists and $k != '%s|%s'.[@$o.idcode, @$o.macro.id]">
+            <append_to_list name="$list" exact="table[ $s = $o, $k = $k ]" />
+          </do_if>
+        </do_for_each>
+        <do_if value="$list.count gt 0">
+          <set_value name="player.entity.$x4o_keys" exact="$list" />
+          <raise_lua_event name="'X4Online.Keys'" />
+        </do_if>
+        <set_value name="Globals.$stats.$keysToLua" exact="$list.count" />
+      </actions>
+    </cue>
+
+    <cue name="On_Host_Session" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Session" />
+        <check_value value="@md.X4Online.Globals.$role == 'host' and (not Globals.$checkAt? or player.age gt Globals.$checkAt + global.$X4O_Rate.$identityCheckEvery)" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$checkAt" exact="player.age" />
+        <signal_cue cue="Check_Later" />
+      </actions>
+    </cue>
+
+    <cue name="Check_Later" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="5s" />
+      <actions>
+        <run_actions ref="Check_Unique" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

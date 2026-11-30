@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_for_each[1]/do_elseif[3][@value='$radius and $radiusanchorpos and $radiusanchorspace.exists and not $pursuetargets and this.isplayerowned and ($target.distanceto.[$radiusanchorspace, $radiusanchorpos] gt $radius)']/@value">$radius and $radiusanchorpos and $radiusanchorspace.exists and not $pursuetargets and (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and ($target.distanceto.[$radiusanchorspace, $radiusanchorpos] gt $radius)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_for_each[1]/do_if[2][@value='(not this.isplayerowned or @this.assignedcontrolled.order.$internalorder) and @$target.boardingoperations.count gt 0']/@value">(not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or @this.assignedcontrolled.order.$internalorder) and @$target.boardingoperations.count gt 0</replace>
+</diff>

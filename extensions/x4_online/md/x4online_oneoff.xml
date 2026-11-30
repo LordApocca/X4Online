@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_OneOff" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$cg?">
+          <set_value name="Globals.$cg" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$pl?">
+          <set_value name="Globals.$pl" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$dp?">
+          <set_value name="Globals.$dp" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$at?">
+          <set_value name="Globals.$at" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $ocgSent = 0, $odpSent = 0, $ocgApplied = 0, $odpApplied = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Forget" purpose="run_actions">
+      <params>
+        <param name="ship" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="Globals.$cg.{$ship}?">
+          <remove_value name="Globals.$cg.{$ship}" />
+        </do_if>
+        <do_if value="Globals.$dp.{$ship}?">
+          <remove_value name="Globals.$dp.{$ship}" />
+        </do_if>
+        <do_if value="Globals.$pl.{$ship}?">
+          <remove_value name="Globals.$pl.{$ship}" />
+        </do_if>
+        <do_if value="Globals.$at.{$ship}?">
+          <remove_value name="Globals.$at.{$ship}" />
+        </do_if>
+        <set_value name="Globals.$stats.$forgot" exact="@Globals.$stats.$forgot + 1" />
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$cg" exact="table[]" />
+        <set_value name="Globals.$dp" exact="table[]" />
+        <set_value name="Globals.$pl" exact="table[]" />
+        <set_value name="Globals.$at" exact="table[]" />
+      </actions>
+    </cue>
+
+    <cue name="Tick" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="md.X4Online.Globals.$role? and md.X4Online.Globals.$role != 'none' and md.X4Online_Authority.Globals.$parkedShip?" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$auth" exact="md.X4Online_Authority.Globals" />
+        <do_for_each name="$s" valuename="$wait" in="$auth.$parkedShip">
+          <do_if value="@$s.isoperational and $s.owner == faction.player">
+            <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+              <param name="c" value="$s" />
+            </run_actions>
+            <run_actions ref="md.X4Online_Authority.Runner_Of" result="$to">
+              <param name="o" value="$s" />
+            </run_actions>
+            <do_if value="Globals.$at.{$s}? and player.age gt Globals.$at.{$s} + global.$X4O_Rate.$baselineGap">
+              <do_if value="Globals.$cg.{$s}?">
+                <remove_value name="Globals.$cg.{$s}" />
+              </do_if>
+              <do_if value="Globals.$dp.{$s}?">
+                <remove_value name="Globals.$dp.{$s}" />
+              </do_if>
+              <do_if value="Globals.$pl.{$s}?">
+                <remove_value name="Globals.$pl.{$s}" />
+              </do_if>
+              <set_value name="Globals.$stats.$reset" exact="@Globals.$stats.$reset + 1" />
+            </do_if>
+            <set_value name="Globals.$at.{$s}" exact="player.age" />
+            <set_value name="$now" exact="table[]" />
+            <do_for_each name="$w" in="$s.cargo.list">
+              <set_value name="$now.{$w}" exact="$s.cargo.{$w}.count" />
+            </do_for_each>
+            <do_if value="Globals.$cg.{$s}?">
+              <set_value name="$was" exact="Globals.$cg.{$s}" />
+              <do_for_each name="$w" in="$was.keys.list">
+                <set_value name="$n" exact="$was.{$w} - (if $now.{$w}? then $now.{$w} else 0)" />
+                <do_if value="$n gt 0 and $to != md.X4Online.Globals.$slot">
+                  <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'ocg', $data = table[ $k = $k, $c = $s.idcode, $m = $s.macro.id, $w = $w.id, $n = $n ] ]" />
+                  <set_value name="Globals.$stats.$ocgSent" operation="add" />
+                  <set_value name="Globals.$stats.$last" exact="table[ $k = $k, $w = $w.id, $n = $n, $at = player.age ]" />
+                  <create_position name="$pos" space="$s.sector" object="$s" />
+                  <find_object name="$crates" class="class.collectablewares" space="$s.sector" multiple="true">
+                    <match_distance space="$s.sector" value="$pos" max="1km" />
+                  </find_object>
+                  <do_for_each name="$cr" in="$crates">
+                    <run_actions ref="md.X4Online_Kills.Removing">
+                      <param name="o" value="$cr" />
+                    </run_actions>
+                    <destroy_object object="$cr" explosion="false" />
+                  </do_for_each>
+                  <debug_text text="'[X4Online] oneoff: %s x %s dropped from the copy of %s, sent to slot %s (%s crates here removed)'.[$n, $w.id, $s.knownname, $to, $crates.count]" filter="general" />
+                </do_if>
+              </do_for_each>
+            </do_if>
+            <set_value name="Globals.$cg.{$s}" exact="$now" />
+            <set_value name="$dn" exact="table[]" />
+            <set_value name="$dt" exact="$s.ammostorage.deployable.table" />
+            <do_for_each name="$mc" in="$dt.keys.list">
+              <do_if value="$dt.{$mc} gt 0">
+                <set_value name="$dn.{$mc}" exact="$dt.{$mc}" />
+              </do_if>
+            </do_for_each>
+            <do_if value="Globals.$dp.{$s}?">
+              <set_value name="$was" exact="Globals.$dp.{$s}" />
+              <do_for_each name="$mc" in="$was.keys.list">
+                <set_value name="$n" exact="$was.{$mc} - (if $dn.{$mc}? then $dn.{$mc} else 0)" />
+                <do_if value="$n gt 0 and $to != md.X4Online.Globals.$slot">
+                  <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'odp', $data = table[ $k = $k, $c = $s.idcode, $m = $s.macro.id, $d = $mc.id, $n = $n ] ]" />
+                  <set_value name="Globals.$stats.$odpSent" operation="add" />
+                  <set_value name="Globals.$stats.$last" exact="table[ $k = $k, $d = $mc.id, $n = $n, $at = player.age ]" />
+                  <create_position name="$pos" space="$s.sector" object="$s" />
+                  <find_object name="$objs" macro="$mc" owner="faction.player" space="$s.sector" multiple="true">
+                    <match_distance space="$s.sector" value="$pos" max="2km" />
+                  </find_object>
+                  <do_for_each name="$o" in="$objs">
+                    <run_actions ref="md.X4Online_Kills.Removing">
+                      <param name="o" value="$o" />
+                    </run_actions>
+                    <destroy_object object="$o" explosion="false" />
+                  </do_for_each>
+                  <debug_text text="'[X4Online] oneoff: %s x %s launched from the copy of %s, sent to slot %s (%s here removed)'.[$n, $mc.id, $s.knownname, $to, $objs.count]" filter="general" />
+                </do_if>
+              </do_for_each>
+            </do_if>
+            <set_value name="Globals.$dp.{$s}" exact="$dn" />
+            <set_value name="$pl" exact="@$s.pilot" />
+            <do_if value="not Globals.$pl.{$s}?">
+              <set_value name="Globals.$pl.{$s}" exact="$pl" />
+            </do_if>
+            <do_elseif value="$pl != Globals.$pl.{$s}">
+              <set_value name="Globals.$pl.{$s}" exact="$pl" />
+              <do_if value="$to != md.X4Online.Globals.$slot">
+                <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'opl', $data = table[ $k = $k, $c = $s.idcode, $m = $s.macro.id, $has = if @$pl.exists then 1 else 0, $n = @$pl.knownname ] ]" />
+                <set_value name="Globals.$stats.$oplSent" exact="@Globals.$stats.$oplSent + 1" />
+                <debug_text text="'[X4Online] oneoff: pilot of the copy of %s now %s, sent to slot %s'.[$s.knownname, @$pl.knownname, $to]" filter="general" />
+              </do_if>
+            </do_elseif>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+    <cue name="On_Opl" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'opl'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="$q.$k" />
+          <param name="c" value="$q.$c" />
+          <param name="m" value="$q.$m" />
+        </run_actions>
+        <do_if value="@$x.isoperational and not md.X4Online_Authority.Globals.$parkedShip.{$x}?">
+          <do_if value="@$x.pilot.exists">
+            <dismiss_control_entity actor="$x.pilot" object="$x" />
+          </do_if>
+          <do_if value="$q.$has == 1">
+            <create_control_entity object="$x" post="controlpost.aipilot">
+              <select faction="$x.owner" tags="tag.aipilot" />
+              <owner exact="$x.owner" />
+            </create_control_entity>
+            <do_if value="@$x.pilot.exists and @$q.$n">
+              <set_object_name object="$x.pilot" name="$q.$n" />
+            </do_if>
+          </do_if>
+          <set_value name="Globals.$stats.$oplApplied" exact="@Globals.$stats.$oplApplied + 1" />
+          <debug_text text="'[X4Online] oneoff: pilot of %s for slot %s now %s'.[$x.knownname, event.param.$from, @$x.pilot.knownname]" filter="general" />
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] oneoff: =ERROR= a pilot change from slot %s for %s not applied (ship here %s)'.[event.param.$from, $q.$k, @$x.knownname]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="On_Ocg" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'ocg'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="$q.$k" />
+          <param name="c" value="$q.$c" />
+          <param name="m" value="$q.$m" />
+        </run_actions>
+        <set_value name="$w" exact="@ware.{$q.$w}" />
+        <do_if value="@$x.isoperational and not md.X4Online_Authority.Globals.$parkedShip.{$x}? and $w and @$x.cargo.{$w}.count gt 0">
+          <drop_cargo object="$x" ware="$w" exact="[$q.$n, $x.cargo.{$w}.count].min" />
+          <set_value name="Globals.$stats.$ocgApplied" operation="add" />
+          <debug_text text="'[X4Online] oneoff: %s x %s dropped from %s for slot %s'.[$q.$n, $q.$w, $x.knownname, event.param.$from]" filter="general" />
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] oneoff: =ERROR= a drop of %s x %s from slot %s for %s not applied (ship here %s)'.[@$q.$n, @$q.$w, event.param.$from, $q.$k, @$x.knownname]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="On_Odp" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'odp'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="$q.$k" />
+          <param name="c" value="$q.$c" />
+          <param name="m" value="$q.$m" />
+        </run_actions>
+        <set_value name="$mc" exact="@macro.{$q.$d}" />
+        <set_value name="$done" exact="0" />
+        <do_if value="@$x.isoperational and not md.X4Online_Authority.Globals.$parkedShip.{$x}? and $mc">
+          <do_all exact="[$q.$n, 10].min">
+            <do_if value="@$x.ammostorage.{$mc}.count gt 0">
+              <do_if value="@$mc.isclass.{class.mine}">
+                <launch_mine object="$x" macro="$mc" />
+              </do_if>
+              <do_elseif value="@$mc.isclass.{class.satellite}">
+                <launch_satellite object="$x" macro="$mc" />
+              </do_elseif>
+              <do_elseif value="@$mc.isclass.{class.navbeacon}">
+                <launch_navbeacon object="$x" macro="$mc" />
+              </do_elseif>
+              <do_elseif value="@$mc.isclass.{class.resourceprobe}">
+                <launch_resourceprobe object="$x" macro="$mc" />
+              </do_elseif>
+              <do_else>
+                <launch_lasertower object="$x" macro="$mc" />
+              </do_else>
+              <set_value name="$done" operation="add" />
+            </do_if>
+          </do_all>
+        </do_if>
+        <do_if value="$done gt 0">
+          <set_value name="Globals.$stats.$odpApplied" operation="add" />
+          <debug_text text="'[X4Online] oneoff: %s x %s launched from %s for slot %s'.[$done, $q.$d, $x.knownname, event.param.$from]" filter="general" />
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] oneoff: =ERROR= a launch of %s x %s from slot %s for %s not applied (ship here %s, has %s)'.[@$q.$n, @$q.$d, event.param.$from, $q.$k, @$x.knownname, @$x.ammostorage.{$mc}.count]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

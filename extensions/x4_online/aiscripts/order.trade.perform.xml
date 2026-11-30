@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/patch[1]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[21]/do_if[1]/do_if[1]/do_if[1][@value='this.ship.isplayerowned']/@value">(this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[21]/do_if[3][@value='this.isplayerowned and not $tradedeal.iswareexchange']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not $tradedeal.iswareexchange</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[21]/do_if[8][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[21]/do_if[9]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[22]/do_if[3][@value='this.isplayerowned and not $tradedeal.iswareexchange']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and not $tradedeal.iswareexchange</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_else[5]/do_if[3][@value='this.assignedcontrolled.isplayerowned and not $targetobject.isplayerowned and not $tradedeal.iswareexchange and not $tradedeal.ispricelocked.{this.assignedcontrolled}']/@value">(this.assignedcontrolled.isplayerowned or @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0) and not $targetobject.isplayerowned and not $tradedeal.iswareexchange and not $tradedeal.ispricelocked.{this.assignedcontrolled}</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_else[5]/do_if[2]/do_if[1]/do_if[1]/show_notification[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_else[5]/do_if[2]/do_if[1]/write_to_logbook[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[1]" pos="after">
+      <do_if value="this.$x4o_tr_buy? or this.$x4o_tr_sell?">
+        <set_value name="$x4o_rule" exact="if $isbuying then @this.$x4o_tr_buy else @this.$x4o_tr_sell" />
+        <do_if value="$x4o_rule and @$x4o_rule.$has == 1 and @$tradedeal.owner.owner">
+          <set_value name="$x4o_in" exact="$x4o_rule.{'$f_' + $tradedeal.owner.owner.id}?" />
+          <do_if value="(@$x4o_rule.$white == 1 and not $x4o_in) or (@$x4o_rule.$white != 1 and $x4o_in)">
+            <set_value name="this.$x4o_tr_refused" exact="if this.$x4o_tr_refused? then this.$x4o_tr_refused + 1 else 1" />
+            <debug_text text="'[X4Online] settings: %s refused a trade with %s (%s): its player trade rule'.[this.assignedcontrolled.knownname, @$tradedeal.owner.knownname, $tradedeal.owner.owner.id]" filter="general" />
+            <set_value name="$failreason" exact="'ERR_X4O_TRADERULE'" />
+            <remove_value name="$x4o_rule" />
+            <resume label="finish" />
+          </do_if>
+        </do_if>
+        <remove_value name="$x4o_rule" />
+      </do_if>
+  </add>
+  <add sel="//execute_trade[@custom='true']" pos="after">
+          <do_if value="$traderesult and @global.$X4O_SlotFac.indexof.{this.assignedcontrolled.owner} gt 0">
+            <signal_objects object="player.galaxy" param="'X4O_Trade'" param2="table[ $ware = $tradedeal.ware, $n = $tradedeal.transferredamount, $u = $tradedeal.unitprice, $seller = if $isbuying then $targetobject else this.assignedcontrolled, $buyer = if $isbuying then this.assignedcontrolled else $targetobject ]" />
+          </do_if>
+  </add>
+</diff>

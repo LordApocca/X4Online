@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="//do_if[@value=&quot;this.ship.orders.count le 1 and (this.ship.order.id == 'SingleBuy' or this.ship.order.id == 'SingleSell')&quot;]/@value">this.ship.orders.count le 1 and (this.ship.order.id == 'SingleBuy' or this.ship.order.id == 'SingleSell') and $locations.count gt 0 and not ($locations.count == 1 and not @$locations.{1}.isclass.space and not @$locations.{1}.isoperational)</replace>
+</diff>

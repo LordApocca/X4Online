@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/params[1]/param[19][@default='this.isplayerowned']/@default">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/init[1]/do_if[3][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[9]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[13]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[3][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[12]/do_if[4]/do_if[2]/do_if[2][@value='not this.isplayerowned or @this.$resupplier.isoperational or @$localresupplier.isoperational']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or @this.$resupplier.isoperational or @$localresupplier.isoperational</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[12]/do_if[4]/do_if[2]/do_else[1]/do_if[1]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[12]/do_if[4]/do_if[2]/do_else[1]/do_if[2]/write_to_logbook[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

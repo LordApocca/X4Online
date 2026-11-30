@@ -1,0 +1,63 @@
+if X4ONLINE_CREW_LOADED then return end
+X4ONLINE_CREW_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+pcall(ffi.cdef, "typedef uint64_t UniverseID;")
+pcall(ffi.cdef, "UniverseID GetPlayerID(void);")
+pcall(ffi.cdef, "typedef uint64_t NPCSeed;")
+pcall(ffi.cdef, "void RemovePerson(UniverseID controllableid, NPCSeed person);")
+local K = { last = nil, at = 0, removed = 0 }
+X4OnlineCrew = K
+
+local function seedOf(txt)
+  local s = tostring(txt or "")
+  local neg = s:sub(1, 1) == "-"
+  if neg then s = s:sub(2) end
+  if not s:match("^%d+$") then return nil end
+  local v = 0LL
+  for d in s:gmatch("%d") do v = v * 10 + tonumber(d) end
+  if neg then v = -v end
+  return ffi.cast("uint64_t", v)
+end
+
+local function crewRemove(q)
+  local ok, e = pcall(function()
+    local ship, txt = q["$s"] or q.s, q["$g"] or q.g
+    ship = ship and ConvertStringTo64Bit(tostring(ship)) or 0
+    if ship == 0 then return end
+    local function removeAll()
+      for t in tostring(txt or ""):gmatch("([^,]+)") do
+        local seed = seedOf(t)
+        if seed then ffi.C.RemovePerson(ship, seed); K.removed = K.removed + 1 end
+      end
+    end
+    local swapped = X.asOwner and X.asOwner(ship, "controllable", removeAll)
+    if not swapped then removeAll() end
+    K.swapped = (K.swapped or 0) + (swapped and 1 or 0)
+  end)
+  if not ok then DebugError("[X4Online] crew: " .. tostring(e)) end
+end
+RegisterEvent("X4Online.CrewRemove", function()
+  for _, q in ipairs(X.drain("$x4o_crewship")) do crewRemove(q) end
+end)
+
+X.onFrame(function(t)
+  if not (X.session and X.session.role == "host" and X.slot) or t - K.at < 2 then return end
+  K.at = t
+  local ok, map = pcall(function()
+    return GetNPCBlackboard(ConvertStringTo64Bit(tostring(ffi.C.GetPlayerID())), "$x4o_seeds")
+  end)
+  if not ok or type(map) ~= "table" then return end
+  local parts = {}
+  for k, v in pairs(map) do
+    local stand = tostring(k):gsub("^%$", "")
+    if stand:match("^%-?%d+$") and tostring(v):match("^%-?%d+$") then parts[#parts + 1] = string.format('"%s":"%s"', stand, tostring(v)) end
+  end
+  table.sort(parts)
+  local json = "{" .. table.concat(parts, ",") .. "}"
+  if json ~= K.last then
+    K.last = json
+    X.send("game|seeds|" .. json)
+  end
+end)

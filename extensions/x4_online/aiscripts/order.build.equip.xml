@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/patch[3]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[8][@value='not this.ship.isplayerowned and $subordinates.count gt 0']/@value">not (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) and $subordinates.count gt 0</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[2]/do_elseif[1][@value='$wait? and not this.isplayerowned']/@value">$wait? and not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+</diff>

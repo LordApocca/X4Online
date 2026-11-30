@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/set_value[4][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/set_value[4]" pos="after">
+    <set_value name="$x4oIdx" exact="if this.isplayerowned then 0 else @global.$X4O_SlotFac.indexof.{this.owner}" />
+    <do_if value="$x4oIdx gt 0">
+      <set_value name="$playerowned" exact="false" />
+    </do_if>
+  </add>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[@value='$returndistancetable']" pos="before">
+    <do_if value="$x4oIdx gt 0 and @md.X4Online.Globals.$role == 'host' and typeof @md.X4Online_Known.Globals.$known.{'$' + ($x4oIdx + 1)} == datatype.table">
+      <set_value name="$x4oKnown" exact="md.X4Online_Known.Globals.$known.{'$' + ($x4oIdx + 1)}" />
+      <do_for_each name="$x4oSec" in="$sectortable.keys.list">
+        <do_if value="not $x4oKnown.{'$z' + $x4oSec.macro.id}? and $x4oSec != $mysector and $x4oSec != $commandersector">
+          <remove_value name="$sectortable.{$x4oSec}" />
+        </do_if>
+      </do_for_each>
+      <remove_value name="$x4oKnown" />
+    </do_if>
+  </add>
+</diff>

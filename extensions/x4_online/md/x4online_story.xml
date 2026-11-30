@@ -1,0 +1,422 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Story" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+    <library name="Story_Cues" purpose="run_actions">
+      <actions>
+        <set_value name="$c" exact="[]" />
+        <do_if value="@md.GS_Boso.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Boso.Start" />
+        </do_if>
+        <do_if value="@md.GS_Discover.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Discover.Start" />
+        </do_if>
+        <do_if value="@md.GS_Fight.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Fight.Start" />
+        </do_if>
+        <do_if value="@md.GS_Intro.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Intro.Start" />
+        </do_if>
+        <do_if value="@md.GS_Scientist.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Scientist.Start" />
+        </do_if>
+        <do_if value="@md.GS_Trade.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Trade.Start" />
+        </do_if>
+        <do_if value="@md.GS_Tutorial.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Tutorial.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Workshop.X4ep1_Gamestart_Workshop.exists">
+          <append_to_list name="$c" exact="md.Scenario_Workshop.X4ep1_Gamestart_Workshop" />
+        </do_if>
+        <do_if value="@md.Scenario_advanced.X4ep1_Gamestart_Tutorial2.exists">
+          <append_to_list name="$c" exact="md.Scenario_advanced.X4ep1_Gamestart_Tutorial2" />
+        </do_if>
+        <do_if value="@md.Scenario_advanced.Scenario2_Demo_Timeouts.exists">
+          <append_to_list name="$c" exact="md.Scenario_advanced.Scenario2_Demo_Timeouts" />
+        </do_if>
+        <do_if value="@md.Scenario_combat.X4ep1_Gamestart_Tutorial1.exists">
+          <append_to_list name="$c" exact="md.Scenario_combat.X4ep1_Gamestart_Tutorial1" />
+        </do_if>
+        <do_if value="@md.Scenario_Tutorials.GameStart_Tutorial.exists">
+          <append_to_list name="$c" exact="md.Scenario_Tutorials.GameStart_Tutorial" />
+        </do_if>
+        <do_if value="@md.Story_Buccaneers.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Buccaneers.Start" />
+        </do_if>
+        <do_if value="@md.Story_Diplomacy_Intro.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Diplomacy_Intro.Start" />
+        </do_if>
+        <do_if value="@md.Story_Paranid.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Paranid.Start" />
+        </do_if>
+        <do_if value="@md.Story_Paranid.Force_HQ_Debug.exists">
+          <append_to_list name="$c" exact="md.Story_Paranid.Force_HQ_Debug" />
+        </do_if>
+        <do_if value="@md.Story_Research_Embassy.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Embassy.Start" />
+        </do_if>
+        <do_if value="@md.Story_Research_Welfare_1.Check_Research_Unlocked.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Welfare_1.Check_Research_Unlocked" />
+        </do_if>
+        <do_if value="@md.Story_Research_Welfare_1.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Welfare_1.Start" />
+        </do_if>
+        <do_if value="@md.Story_Research_Xen_Equipment.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Xen_Equipment.Start" />
+        </do_if>
+        <do_if value="@md.Story_Ventures.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Ventures.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_boarding.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_boarding.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_captureship.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_captureship.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_flight.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_flight.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_map_advanced.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_map_advanced.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_map_missions.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_map_missions.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_mining.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_mining.Start" />
+        </do_if>
+        <do_if value="@md.Tutorial_resupply.Start.exists">
+          <append_to_list name="$c" exact="md.Tutorial_resupply.Start" />
+        </do_if>
+        <do_if value="@md.X4Ep1_Mentor_Subscriptions.Skipped_Warp_Research_1.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_Mentor_Subscriptions.Skipped_Warp_Research_1" />
+        </do_if>
+        <do_if value="@md.X4Ep1_Mentor_Subscriptions.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_Mentor_Subscriptions.Start" />
+        </do_if>
+        <do_if value="@md.X4Ep1_Pirates_Subscriptions.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_Pirates_Subscriptions.Start" />
+        </do_if>
+        <do_if value="@md.X4Ep1_Trade_Subscriptions.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_Trade_Subscriptions.Start" />
+        </do_if>
+        <do_if value="@md.X4Ep1_War_Subscriptions.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_War_Subscriptions.Start" />
+        </do_if>
+        <do_if value="@md.GS_Boron1.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Boron1.Start" />
+        </do_if>
+        <do_if value="@md.GS_Boron2.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Boron2.Start" />
+        </do_if>
+        <do_if value="@md.Story_Boron.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Boron.Start" />
+        </do_if>
+        <do_if value="@md.Story_Boron_Epilogue.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Boron_Epilogue.Start" />
+        </do_if>
+        <do_if value="@md.Story_Boron_Prelude.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Boron_Prelude.Start" />
+        </do_if>
+        <do_if value="@md.GS_Hyperion.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Hyperion.Start" />
+        </do_if>
+        <do_if value="@md.Story_Hyperion.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Hyperion.Start" />
+        </do_if>
+        <do_if value="@md.GS_Pirate1.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Pirate1.Start" />
+        </do_if>
+        <do_if value="@md.GS_Pirate2.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Pirate2.Start" />
+        </do_if>
+        <do_if value="@md.Story_Criminal.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Criminal.Start" />
+        </do_if>
+        <do_if value="@md.Story_Pirate_Prelude.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Pirate_Prelude.Start" />
+        </do_if>
+        <do_if value="@md.Story_Research_Erlking.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Erlking.Start" />
+        </do_if>
+        <do_if value="@md.Story_Research_Welfare_2.AddToResearchUserdata.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Welfare_2.AddToResearchUserdata" />
+        </do_if>
+        <do_if value="@md.Story_Research_Welfare_2.Check_Research_Unlocked.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Welfare_2.Check_Research_Unlocked" />
+        </do_if>
+        <do_if value="@md.Story_Research_Welfare_2.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Welfare_2.Start" />
+        </do_if>
+        <do_if value="@md.Story_Thefan.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Thefan.Start" />
+        </do_if>
+        <do_if value="@md.GS_Split1.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Split1.Start" />
+        </do_if>
+        <do_if value="@md.GS_Split2.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Split2.Start" />
+        </do_if>
+        <do_if value="@md.Story_Split.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Split.Start" />
+        </do_if>
+        <do_if value="@md.Story_Split.PatchCue_Check_AllDiplomaticChanges.exists">
+          <append_to_list name="$c" exact="md.Story_Split.PatchCue_Check_AllDiplomaticChanges" />
+        </do_if>
+        <do_if value="@md.Story_Split.PatchCue_AllDiplomaticChanges.exists">
+          <append_to_list name="$c" exact="md.Story_Split.PatchCue_AllDiplomaticChanges" />
+        </do_if>
+        <do_if value="@md.Story_Split.Debug_Curbs_Jobs.exists">
+          <append_to_list name="$c" exact="md.Story_Split.Debug_Curbs_Jobs" />
+        </do_if>
+        <do_if value="@md.X4Ep1_War_Split.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_War_Split.Start" />
+        </do_if>
+        <do_if value="@md.GS_Terran1.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Terran1.Start" />
+        </do_if>
+        <do_if value="@md.GS_Terran1.PatchSVCourtRelations.exists">
+          <append_to_list name="$c" exact="md.GS_Terran1.PatchSVCourtRelations" />
+        </do_if>
+        <do_if value="@md.GS_Terran2.Start.exists">
+          <append_to_list name="$c" exact="md.GS_Terran2.Start" />
+        </do_if>
+        <do_if value="@md.Story_Covert_Operations.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Covert_Operations.Start" />
+        </do_if>
+        <do_if value="@md.Story_Covert_Operations.PatchCue_Check_ClearDiplomacyChanges_ClearAllFactions.exists">
+          <append_to_list name="$c" exact="md.Story_Covert_Operations.PatchCue_Check_ClearDiplomacyChanges_ClearAllFactions" />
+        </do_if>
+        <do_if value="@md.Story_Covert_Operations.PatchCue_ClearDiplomacyChanges_ClearAllFactions.exists">
+          <append_to_list name="$c" exact="md.Story_Covert_Operations.PatchCue_ClearDiplomacyChanges_ClearAllFactions" />
+        </do_if>
+        <do_if value="@md.Story_HQ_Discovery.Start.exists">
+          <append_to_list name="$c" exact="md.Story_HQ_Discovery.Start" />
+        </do_if>
+        <do_if value="@md.Story_Terraforming.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Terraforming.Start" />
+        </do_if>
+        <do_if value="@md.Story_Terran_Core.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Terran_Core.Start" />
+        </do_if>
+        <do_if value="@md.Story_Terran_Core.RestrictedCore_Core_Access.exists">
+          <append_to_list name="$c" exact="md.Story_Terran_Core.RestrictedCore_Core_Access" />
+        </do_if>
+        <do_if value="@md.Story_Terran_Prelude.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Terran_Prelude.Start" />
+        </do_if>
+        <do_if value="@md.Story_Yaki.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Yaki.Start" />
+        </do_if>
+        <do_if value="@md.X4Ep1_War_Terran.Start.exists">
+          <append_to_list name="$c" exact="md.X4Ep1_War_Terran.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Assassinate.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Assassinate.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Disable_Capship.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Disable_Capship.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Dragonfyre.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Dragonfyre.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Escort.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Escort.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Fleet_Battle_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Fleet_Battle_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Fleet_Battle_2.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Fleet_Battle_2.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Fleet_Battle_3.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Fleet_Battle_3.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Hub.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Hub.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Hub.Hub_Characters.exists">
+          <append_to_list name="$c" exact="md.Scenario_Hub.Hub_Characters" />
+        </do_if>
+        <do_if value="@md.Scenario_Hub.Timeline_Characters.exists">
+          <append_to_list name="$c" exact="md.Scenario_Hub.Timeline_Characters" />
+        </do_if>
+        <do_if value="@md.Scenario_Khaak_Boss_Battle.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Khaak_Boss_Battle.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_M0_Bossbattle.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_M0_Bossbattle.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_2.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_2.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_3.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_3.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_4.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_4.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_5.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_5.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Mining_7.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Mining_7.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Presidents_End.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Presidents_End.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Protect_Object.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Protect_Object.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Race_1.Timelines_Scenario_Race_1.exists">
+          <append_to_list name="$c" exact="md.Scenario_Race_1.Timelines_Scenario_Race_1" />
+        </do_if>
+        <do_if value="@md.Scenario_Race_2.Timelines_Scenario_Race_2.exists">
+          <append_to_list name="$c" exact="md.Scenario_Race_2.Timelines_Scenario_Race_2" />
+        </do_if>
+        <do_if value="@md.Scenario_Race_3.Timelines_Scenario_Race_3.exists">
+          <append_to_list name="$c" exact="md.Scenario_Race_3.Timelines_Scenario_Race_3" />
+        </do_if>
+        <do_if value="@md.Scenario_Recruitment_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Recruitment_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Seek_And_Destroy.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Seek_And_Destroy.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Spacesuit_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Spacesuit_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Spacesuit_2.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Spacesuit_2.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Spacesuit_3.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Spacesuit_3.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Spacesuit_4.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Spacesuit_4.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Tharkas_Cascade.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Tharkas_Cascade.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Trading_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Trading_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Trading_2.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Trading_2.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Trading_3.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Trading_3.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees.Debug_ObfuscateDeobfuscate.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees.Debug_ObfuscateDeobfuscate" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees.Debug_ResetUserData.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees.Debug_ResetUserData" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees.Debug_LoadSavedUserData.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees.Debug_LoadSavedUserData" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees_Engineer.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees_Engineer.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Transport_Refugees_Escort.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Transport_Refugees_Escort.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Wave_Attack_1.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Wave_Attack_1.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Wave_Attack_Antigone.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Wave_Attack_Antigone.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Weaken_Fleet.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Weaken_Fleet.Start" />
+        </do_if>
+        <do_if value="@md.Scenario_Weaken_Station.Start.exists">
+          <append_to_list name="$c" exact="md.Scenario_Weaken_Station.Start" />
+        </do_if>
+        <do_if value="@md.Story_Research_Abandoned_Ships.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Research_Abandoned_Ships.Start" />
+        </do_if>
+        <do_if value="@md.Story_Timelines_Epilogue.Start.exists">
+          <append_to_list name="$c" exact="md.Story_Timelines_Epilogue.Start" />
+        </do_if>
+        <do_if value="@md.Khaak_Activity.Manager.exists">
+          <append_to_list name="$c" exact="md.Khaak_Activity.Manager" />
+        </do_if>
+        <do_if value="@md.Yaki_Supply.Manager.exists">
+          <append_to_list name="$c" exact="md.Yaki_Supply.Manager" />
+        </do_if>
+        <do_if value="@md.FactionLogic.XenonFactionLogic_KhaakCrisis.exists">
+          <append_to_list name="$c" exact="md.FactionLogic.XenonFactionLogic_KhaakCrisis" />
+        </do_if>
+        <do_if value="@md.Drain_Stations.Start.exists">
+          <append_to_list name="$c" exact="md.Drain_Stations.Start" />
+        </do_if>
+        <do_if value="@md.FactionSubgoal_BuildStation.Start.exists">
+          <append_to_list name="$c" exact="md.FactionSubgoal_BuildStation.Start" />
+        </do_if>
+        <do_if value="@md.FactionSubgoal_DefendArea.Start.exists">
+          <append_to_list name="$c" exact="md.FactionSubgoal_DefendArea.Start" />
+        </do_if>
+        <do_if value="@md.FactionSubgoal_PrepareStagingArea.Start.exists">
+          <append_to_list name="$c" exact="md.FactionSubgoal_PrepareStagingArea.Start" />
+        </do_if>
+        <do_if value="@md.FactionSubgoal_Recon.Start.exists">
+          <append_to_list name="$c" exact="md.FactionSubgoal_Recon.Start" />
+        </do_if>
+        <do_if value="@md.FactionGoal_Hold_Space.Start.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_Hold_Space.Start" />
+        </do_if>
+        <do_if value="@md.FactionGoal_Invade_Space.Start.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_Invade_Space.Start" />
+        </do_if>
+        <do_if value="@md.FactionGoal_PatrolCoordinationService.Start.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_PatrolCoordinationService.Start" />
+        </do_if>
+        <do_if value="@md.FactionGoal_PatrolCoordinationService.CentralInformationCenter.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_PatrolCoordinationService.CentralInformationCenter" />
+        </do_if>
+        <do_if value="@md.FactionGoal_Plunder.Start.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_Plunder.Start" />
+        </do_if>
+        <do_if value="@md.FactionGoal_Plunder.PlunderNetwork.exists">
+          <append_to_list name="$c" exact="md.FactionGoal_Plunder.PlunderNetwork" />
+        </do_if>
+        <do_if value="@md.FactionLogic.FactionLogicManagers.exists">
+          <append_to_list name="$c" exact="md.FactionLogic.FactionLogicManagers" />
+        </do_if>
+        <do_if value="@md.FactionLogic_Economy.Habitation_Helper.exists">
+          <append_to_list name="$c" exact="md.FactionLogic_Economy.Habitation_Helper" />
+        </do_if>
+        <do_if value="@md.Terraforming.Start.exists">
+          <append_to_list name="$c" exact="md.Terraforming.Start" />
+        </do_if>
+        <do_if value="@md.PlacedObjects.Place_MistsOfArtemis_Khaak.exists">
+          <append_to_list name="$c" exact="md.PlacedObjects.Place_MistsOfArtemis_Khaak" />
+        </do_if>
+        <return value="$c" />
+      </actions>
+    </library>
+
+    <library name="Story_Guard" purpose="run_actions">
+      <actions>
+        <run_actions ref="Story_Cues" result="$c" />
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$q" in="$c">
+          <do_if value="$q.state != cuestate.cancelled and $q.state != cuestate.disabled">
+            <cancel_cue cue="$q" />
+            <set_value name="$n" operation="add" />
+          </do_if>
+        </do_for_each>
+        <debug_text text="'[X4Online] story: %s of %s story cues cancelled here (story missions are the host)'.[$n, $c.count]" filter="general" />
+        <return value="table[ $cancelled = $n, $present = $c.count ]" />
+      </actions>
+    </library>
+  </cues>
+</mdscript>

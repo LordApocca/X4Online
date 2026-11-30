@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <add sel="//cue[@name='PlayerOwnedShipAttacks']/conditions/check_value[@value='not $target.isunit']" pos="before">
+    <check_value value="not (@global.$X4O_SlotFac.indexof.{$target.owner} gt 0)" />
+  </add>
+  <add sel="//cue[@name='PlayerOwnedShipAttacks']/actions" pos="prepend">
+    <set_value name="$x4oFlown" exact="false" />
+    <do_if value="event.name == 'event_object_signalled' and md.X4Online_Alerts.Globals.$bailFlown? and md.X4Online_Alerts.Globals.$bailFlown.{event.param2}?">
+      <set_value name="$x4oFlown" exact="true" />
+      <remove_value name="md.X4Online_Alerts.Globals.$bailFlown.{event.param2}" />
+    </do_if>
+  </add>
+  <add sel="//cue[@name='PlayerOwnedShipAttacks']/actions/do_if[@value='$target.iscapturable']" pos="before">
+    <set_value name="$x4oCopy" exact="false" />
+    <do_if value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'">
+      <run_actions ref="md.X4Online_Fwd.Is_Copy" result="$x4oCopy">
+        <param name="s" value="$target" />
+      </run_actions>
+      <do_if value="$x4oCopy">
+        <run_actions ref="md.X4Online_Alerts.Hand_Bail">
+          <param name="ship" value="$target" />
+          <param name="by" value="$attacker" />
+        </run_actions>
+      </do_if>
+    </do_if>
+  </add>
+  <replace sel="//cue[@name='PlayerOwnedShipAttacks']/actions/do_if[@value='$target.iscapturable']/@value">$target.iscapturable and not $x4oCopy</replace>
+  <replace sel="//cue[@name='PlayerOwnedShipAttacks']//do_if[@value='$attacker != player.occupiedship']/@value">$attacker != player.occupiedship and not $x4oFlown</replace>
+</diff>

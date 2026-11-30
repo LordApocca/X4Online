@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_PupInfo" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$was?">
+          <set_value name="Globals.$was" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$wasAt?">
+          <set_value name="Globals.$wasAt" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$info?">
+          <set_value name="Globals.$info" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $sent = 0, $got = 0, $applied = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$was" exact="table[]" />
+        <set_value name="Globals.$wasAt" exact="table[]" />
+      </actions>
+    </cue>
+
+    <cue name="Tick" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="md.X4Online.Globals.$role? and md.X4Online.Globals.$role != 'none' and md.X4Online_Share.Globals.$streamed?" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$out" exact="[]" />
+        <do_for_each name="$s" valuename="$e" in="md.X4Online_Share.Globals.$streamed">
+          <do_if value="@$s.isoperational and @$e.$k and $out.count lt 40">
+            <set_value name="$pn" exact="if @$s.pilot.exists then $s.pilot.knownname else ''" />
+            <set_value name="$ps" exact="if @$s.pilot.exists then $s.pilot.skill.piloting else -1" />
+            <set_value name="$o" exact="if @$s.order.exists then $s.order.id else ''" />
+            <set_value name="$d" exact="if @$s.defaultorder.exists then $s.defaultorder.id else ''" />
+            <set_value name="$pp" exact="if (@$s.pilot.exists and $s.pilot == player.entity) or $s == player.occupiedship then 1 else 0" />
+            <do_if value="$pp == 1 and typeof player.name == datatype.string and player.name != ''">
+              <set_value name="$pn" exact="player.name" />
+            </do_if>
+            <set_value name="$pr" exact="if @$s.pilot.exists and $pp == 0 then '%s'.[$s.pilot.race.id] else ''" />
+            <set_value name="$dc" exact="''" />
+            <do_if value="@$s.dock and (@$s.dock.container.isclass.station or @$s.dock.container.isclass.ship)">
+              <run_actions ref="md.X4Online_Authority.Key_Of" result="$dc">
+                <param name="c" value="$s.dock.container" />
+              </run_actions>
+            </do_if>
+            <set_value name="$iv" exact="[]" />
+            <set_value name="$pf" exact="@$s.zone.policefaction" />
+            <set_value name="$who" exact="if $pp == 1 then player.entity else @$s.pilot" />
+            <do_if value="$pf and @$who.exists">
+              <do_for_each name="$iw" valuename="$in" in="$who.inventory.table">
+                <do_if value="$iw.illegalto.{$pf}.{null}">
+                  <append_to_list name="$iv" exact="[$iw.id, $in]" />
+                </do_if>
+              </do_for_each>
+            </do_if>
+            <set_value name="$cm" exact="''" />
+            <do_if value="@$s.commander.exists">
+              <run_actions ref="md.X4Online_Authority.Ref_Key" result="$cm">
+                <param name="c" value="$s.commander" />
+              </run_actions>
+            </do_if>
+            <set_value name="$sig" exact="'%s|%s|%s|%s|%s|%s|%s|%s|%s'.[$pn, $ps, $o, $d, $pp, $pr, $dc, $iv, $cm]" />
+            <do_if value="not Globals.$was.{$s}? or Globals.$was.{$s} != $sig or @Globals.$wasAt.{$s} lt @global.$X4O_ResendAt">
+              <set_value name="Globals.$was.{$s}" exact="$sig" />
+              <set_value name="Globals.$wasAt.{$s}" exact="player.age" />
+              <append_to_list name="$out" exact="table[ $k = $e.$k, $pn = $pn, $ps = $ps, $o = $o, $d = $d, $pp = $pp, $pr = $pr, $dc = $dc, $iv = $iv, $cm = $cm ]" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <do_if value="$out.count gt 0">
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'pdt', $data = table[ $e = $out ] ]" />
+          <set_value name="Globals.$stats.$sent" operation="add" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Pdt" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'pdt'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$stats.$got" operation="add" />
+        <set_value name="$pup" exact="md.X4Online_Puppets.Globals" />
+        <do_for_each name="$q" in="@event.param.$data.$e">
+          <set_value name="$gk" exact="@$pup.$byKey.{'$' + $q.$k}" />
+          <set_value name="$p" exact="if $gk then @$pup.$puppets.{$gk}.$ship else null" />
+          <do_if value="@$p.exists">
+            <set_value name="Globals.$info.{$p}" exact="table[ $o = $q.$o, $d = $q.$d, $ps = $q.$ps, $pn = $q.$pn, $noPilot = $q.$pn == '' or @$q.$pp == 1, $dc = if typeof @$q.$dc == datatype.string then $q.$dc else '', $cm = if typeof @$q.$cm == datatype.string then $q.$cm else '' ]" />
+            <do_if value="@$p.pilot.exists and $q.$pn != ''">
+              <set_object_name object="$p.pilot" name="$q.$pn" />
+            </do_if>
+            <do_if value="@$p.pilot.exists and typeof @$q.$pr == datatype.string and $q.$pr != '' and '%s'.[$p.pilot.race.id] != $q.$pr and @race.{$q.$pr}">
+              <set_value name="$op" exact="$p.pilot" />
+              <set_value name="$v" exact="table[]" />
+              <do_if value="$op.$mpt_bank?">
+                <set_value name="$v.$bank" exact="$op.$mpt_bank" />
+              </do_if>
+              <do_if value="$op.$mpt_boost?">
+                <set_value name="$v.$boost" exact="$op.$mpt_boost" />
+              </do_if>
+              <do_if value="$op.$mpt_fire?">
+                <set_value name="$v.$fire" exact="$op.$mpt_fire" />
+              </do_if>
+              <do_if value="$op.$mpt_fireUntil?">
+                <set_value name="$v.$fireUntil" exact="$op.$mpt_fireUntil" />
+              </do_if>
+              <do_if value="$op.$mpt_free?">
+                <set_value name="$v.$free" exact="$op.$mpt_free" />
+              </do_if>
+              <do_if value="$op.$mpt_freeUntil?">
+                <set_value name="$v.$freeUntil" exact="$op.$mpt_freeUntil" />
+              </do_if>
+              <do_if value="$op.$mpt_freeTurret?">
+                <set_value name="$v.$freeTurret" exact="$op.$mpt_freeTurret" />
+              </do_if>
+              <do_if value="$op.$mpt_move?">
+                <set_value name="$v.$move" exact="$op.$mpt_move" />
+              </do_if>
+              <do_if value="$op.$mpt_moved?">
+                <set_value name="$v.$moved" exact="$op.$mpt_moved" />
+              </do_if>
+              <do_if value="$op.$mpt_movedAt?">
+                <set_value name="$v.$movedAt" exact="$op.$mpt_movedAt" />
+              </do_if>
+              <do_if value="$op.$mpt_moving?">
+                <set_value name="$v.$moving" exact="$op.$mpt_moving" />
+              </do_if>
+              <do_if value="$op.$mpt_pos?">
+                <set_value name="$v.$pos" exact="$op.$mpt_pos" />
+              </do_if>
+              <do_if value="$op.$mpt_rot?">
+                <set_value name="$v.$rot" exact="$op.$mpt_rot" />
+              </do_if>
+              <do_if value="$op.$mpt_sector?">
+                <set_value name="$v.$sector" exact="$op.$mpt_sector" />
+              </do_if>
+              <do_if value="$op.$mpt_src?">
+                <set_value name="$v.$src" exact="$op.$mpt_src" />
+              </do_if>
+              <do_if value="$op.$mpt_stay?">
+                <set_value name="$v.$stay" exact="$op.$mpt_stay" />
+              </do_if>
+              <do_if value="$op.$mpt_steer?">
+                <set_value name="$v.$steer" exact="$op.$mpt_steer" />
+              </do_if>
+              <do_if value="$op.$mpt_still?">
+                <set_value name="$v.$still" exact="$op.$mpt_still" />
+              </do_if>
+              <do_if value="$op.$mpt_travel?">
+                <set_value name="$v.$travel" exact="$op.$mpt_travel" />
+              </do_if>
+              <destroy_object object="$op" />
+              <create_control_entity name="$np" object="$p" post="controlpost.aipilot">
+                <select race="race.{$q.$pr}" tags="tag.aipilot" />
+                <owner exact="$p.owner" />
+              </create_control_entity>
+              <do_if value="@$np.exists">
+                <do_if value="$v.$bank?">
+                  <set_value name="$np.$mpt_bank" exact="$v.$bank" />
+                </do_if>
+                <do_if value="$v.$boost?">
+                  <set_value name="$np.$mpt_boost" exact="$v.$boost" />
+                </do_if>
+                <do_if value="$v.$fire?">
+                  <set_value name="$np.$mpt_fire" exact="$v.$fire" />
+                </do_if>
+                <do_if value="$v.$fireUntil?">
+                  <set_value name="$np.$mpt_fireUntil" exact="$v.$fireUntil" />
+                </do_if>
+                <do_if value="$v.$free?">
+                  <set_value name="$np.$mpt_free" exact="$v.$free" />
+                </do_if>
+                <do_if value="$v.$freeUntil?">
+                  <set_value name="$np.$mpt_freeUntil" exact="$v.$freeUntil" />
+                </do_if>
+                <do_if value="$v.$freeTurret?">
+                  <set_value name="$np.$mpt_freeTurret" exact="$v.$freeTurret" />
+                </do_if>
+                <do_if value="$v.$move?">
+                  <set_value name="$np.$mpt_move" exact="$v.$move" />
+                </do_if>
+                <do_if value="$v.$moved?">
+                  <set_value name="$np.$mpt_moved" exact="$v.$moved" />
+                </do_if>
+                <do_if value="$v.$movedAt?">
+                  <set_value name="$np.$mpt_movedAt" exact="$v.$movedAt" />
+                </do_if>
+                <do_if value="$v.$moving?">
+                  <set_value name="$np.$mpt_moving" exact="$v.$moving" />
+                </do_if>
+                <do_if value="$v.$pos?">
+                  <set_value name="$np.$mpt_pos" exact="$v.$pos" />
+                </do_if>
+                <do_if value="$v.$rot?">
+                  <set_value name="$np.$mpt_rot" exact="$v.$rot" />
+                </do_if>
+                <do_if value="$v.$sector?">
+                  <set_value name="$np.$mpt_sector" exact="$v.$sector" />
+                </do_if>
+                <do_if value="$v.$src?">
+                  <set_value name="$np.$mpt_src" exact="$v.$src" />
+                </do_if>
+                <do_if value="$v.$stay?">
+                  <set_value name="$np.$mpt_stay" exact="$v.$stay" />
+                </do_if>
+                <do_if value="$v.$steer?">
+                  <set_value name="$np.$mpt_steer" exact="$v.$steer" />
+                </do_if>
+                <do_if value="$v.$still?">
+                  <set_value name="$np.$mpt_still" exact="$v.$still" />
+                </do_if>
+                <do_if value="$v.$travel?">
+                  <set_value name="$np.$mpt_travel" exact="$v.$travel" />
+                </do_if>
+                <create_order object="$p" id="'MPTPuppet'" default="true" />
+              </do_if>
+              <set_value name="Globals.$stats.$raceSwaps" exact="@Globals.$stats.$raceSwaps + 1" />
+              <do_if value="Globals.$stats.$raceSwaps le 10">
+                <debug_text text="'[X4Online] puppet info: %s takes a %s pilot (new pilot %s)'.[$p.knownname, $q.$pr, @$np.exists]" filter="general" />
+              </do_if>
+              <do_if value="@$p.pilot.exists and $q.$pn != ''">
+                <set_object_name object="$p.pilot" name="$q.$pn" />
+              </do_if>
+            </do_if>
+            <do_if value="@$p.pilot.exists">
+              <set_value name="$want" exact="table[]" />
+              <do_for_each name="$iq" in="if typeof @$q.$iv == datatype.list then $q.$iv else []">
+                <do_if value="@ware.{$iq.{1}}">
+                  <set_value name="$want.{ware.{$iq.{1}}}" exact="$iq.{2}" />
+                </do_if>
+              </do_for_each>
+              <do_for_each name="$iw" valuename="$in" in="$p.pilot.inventory.table">
+                <do_if value="not $want.{$iw}?">
+                  <remove_inventory entity="$p.pilot" ware="$iw" exact="$in" />
+                </do_if>
+              </do_for_each>
+              <do_for_each name="$iw" valuename="$in" in="$want">
+                <do_if value="$p.pilot.inventory.{$iw}.count != $in">
+                  <do_if value="$p.pilot.inventory.{$iw}.count gt 0">
+                    <remove_inventory entity="$p.pilot" ware="$iw" exact="$p.pilot.inventory.{$iw}.count" />
+                  </do_if>
+                  <add_inventory entity="$p.pilot" ware="$iw" exact="$in" />
+                </do_if>
+              </do_for_each>
+            </do_if>
+            <do_if value="@$p.pilot.exists and @$q.$ps ge 0 and @$p.pilot.skill.piloting != $q.$ps">
+              <set_skill entity="$p.pilot" type="skilltype.piloting" exact="$q.$ps" />
+            </do_if>
+            <set_value name="Globals.$stats.$applied" operation="add" />
+            <set_value name="Globals.$stats.$last" exact="table[ $k = $q.$k, $o = $q.$o, $pn = $q.$pn ]" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$list" exact="[]" />
+        <set_value name="$cmdList" exact="[]" />
+        <set_value name="$dead" exact="[]" />
+        <do_for_each name="$sp" valuename="$si" in="Globals.$info">
+          <do_if value="not @$sp.exists">
+            <append_to_list name="$dead" exact="$sp" />
+          </do_if>
+          <do_else>
+            <do_if value="typeof @$si.$cm == datatype.string and $si.$cm != ''">
+              <set_value name="$cg" exact="@$pup.$byKey.{'$' + $si.$cm}" />
+              <set_value name="$co" exact="if $cg then @$pup.$puppets.{$cg}.$ship else null" />
+              <do_if value="not @$co.isoperational">
+                <set_value name="$co" exact="@md.X4Online_Authority.Globals.$local.{'$' + $si.$cm}" />
+              </do_if>
+              <do_if value="@$co.isoperational and $co != $sp">
+                <append_to_list name="$cmdList" exact="[$sp, $co]" />
+              </do_if>
+            </do_if>
+            <set_value name="$sd" exact="if @$si.$o != '' then $si.$o else @$si.$d" />
+            <do_if value="typeof $sd == datatype.string and $sd != '' and $sd != 'MPTPuppet'">
+              <append_to_list name="$list" exact="[$sp, $sd, if typeof @$si.$d == datatype.string and $si.$d != 'MPTPuppet' then $si.$d else '']" />
+            </do_if>
+          </do_else>
+        </do_for_each>
+        <do_for_each name="$sp" in="$dead">
+          <remove_value name="Globals.$info.{$sp}" />
+        </do_for_each>
+        <set_value name="player.entity.$x4o_pupord" exact="$list" />
+        <set_value name="player.entity.$x4o_pupcmd" exact="$cmdList" />
+        <set_value name="Globals.$cmdShown" exact="$cmdList.count" />
+        <raise_lua_event name="'X4Online.PupOrders'" />
+      </actions>
+    </cue>
+
+    <cue name="No_Captain" instantiate="true" checkinterval="2s">
+      <conditions>
+        <check_value value="@player.container.isclass.ship and md.X4Online_Puppets.Globals.$gidOf.{player.container}?" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="player.container" />
+        <do_if value="@Globals.$info.{$p}.$noPilot and @$p.pilot.exists and @$p.pilot.room.exists">
+          <remove_actor_from_room actor="$p.pilot" destroy="false" />
+          <debug_text text="'[X4Online] puppet info: %s has no NPC pilot in its own game; its puppet\'s pilot %s left the room'.[$p.knownname, $p.pilot.knownname]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

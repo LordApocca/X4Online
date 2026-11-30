@@ -1,0 +1,1573 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Join" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$view" exact="1" />
+        <set_value name="$joining" exact="0" />
+        <set_value name="$home" exact="table[]" />
+        <set_value name="$last" exact="null" />
+        <set_value name="$notices" exact="[]" />
+      </actions>
+    </cue>
+
+    <library name="Start_Of" purpose="run_actions">
+      <params>
+        <param name="key" />
+      </params>
+      <actions>
+        <set_value name="$s" exact="null" />
+        <do_if value="$key == 'antigone'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_28_sector001_macro, $owner = faction.antigone, $ship = macro.ship_arg_s_scout_01_a_macro ]" />
+        </do_if>
+        <do_elseif value="$key == 'teladi'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_01_sector001_macro, $owner = faction.teladi, $ship = macro.ship_tel_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'ministry'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_15_sector001_macro, $owner = faction.ministry, $ship = macro.ship_tel_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'paranid'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_18_sector001_macro, $owner = faction.paranid, $ship = macro.ship_par_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'holyorder'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_24_sector001_macro, $owner = faction.holyorder, $ship = macro.ship_par_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'split'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_404_sector001_macro, $owner = faction.split, $ship = macro.ship_spl_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'freesplit'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_411_sector001_macro, $owner = faction.freesplit, $ship = macro.ship_spl_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_elseif value="$key == 'terran'">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_101_sector001_macro, $owner = faction.terran, $ship = macro.ship_ter_s_scout_01_a_macro ]" />
+        </do_elseif>
+        <do_if value="not $s or not $s.$sector or not $s.$ship">
+          <set_value name="$s" exact="table[ $sector = macro.cluster_14_sector001_macro, $owner = faction.argon, $ship = macro.ship_arg_s_scout_01_a_macro ]" />
+        </do_if>
+        <return value="$s" />
+      </actions>
+    </library>
+
+    <library name="Starting_Ship" purpose="run_actions">
+      <params>
+        <param name="slot" />
+        <param name="f" />
+        <param name="start" />
+        <param name="ident" default="null" />
+      </params>
+      <actions>
+        <find_ship name="$all" owner="$f" space="player.galaxy" multiple="true" recursive="true" />
+        <set_value name="$own" exact="[]" />
+        <do_for_each name="$y" in="$all">
+          <do_if value="@$y.sector.exists and not $y.isunit and not $y.ismasstraffic and $y.type != shiptype.lasertower">
+            <append_to_list name="$own" exact="$y" />
+          </do_if>
+        </do_for_each>
+        <do_if value="$own.count gt 0">
+          <do_if value="not @Globals.$home.{'$' + $slot}.exists">
+            <set_value name="Globals.$home.{'$' + $slot}" exact="$own.{1}" />
+          </do_if>
+          <return value="null" />
+        </do_if>
+        <run_actions ref="Start_Of" result="$s">
+          <param name="key" value="$start" />
+        </run_actions>
+        <find_sector name="$sec" macro="$s.$sector" />
+        <do_if value="not $sec">
+          <run_actions ref="Start_Of" result="$s">
+            <param name="key" value="'argon'" />
+          </run_actions>
+          <find_sector name="$sec" macro="$s.$sector" />
+        </do_if>
+        <find_station name="$st" space="$sec" owner="$s.$owner" />
+        <set_value name="$spot" exact="null" />
+        <do_if value="$st">
+          <run_actions ref="Home_Ships_In" result="$ships">
+            <param name="sec" value="$sec" />
+          </run_actions>
+          <set_value name="$hqs" exact="[]" />
+          <do_for_each name="$h" in="if typeof @Globals.$hqList == datatype.list then Globals.$hqList else []">
+            <do_if value="@$h.sector == $sec">
+              <append_to_list name="$hqs" exact="$h" />
+            </do_if>
+          </do_for_each>
+          <run_actions ref="Ship_Spot" result="$spot">
+            <param name="sec" value="$sec" />
+            <param name="st" value="$st" />
+            <param name="ships" value="$ships" />
+            <param name="hqs" value="$hqs" />
+          </run_actions>
+        </do_if>
+        <do_if value="$st and typeof @$spot.$p == datatype.position">
+          <create_ship name="$ship" macro="$s.$ship" sector="$sec">
+            <owner exact="$f" overridenpc="true" />
+            <loadout>
+              <level exact="0.4" />
+            </loadout>
+            <position value="$spot.$p" />
+          </create_ship>
+        </do_if>
+        <do_elseif value="$st">
+          <create_ship name="$ship" macro="$s.$ship" sector="$sec">
+            <owner exact="$f" overridenpc="true" />
+            <loadout>
+              <level exact="0.4" />
+            </loadout>
+            <safepos object="$st" min="3km" max="5km" />
+          </create_ship>
+        </do_elseif>
+        <do_else>
+          <create_ship name="$ship" macro="$s.$ship" sector="$sec">
+            <owner exact="$f" overridenpc="true" />
+            <loadout>
+              <level exact="0.4" />
+            </loadout>
+            <safepos object="$sec" />
+          </create_ship>
+        </do_else>
+        <do_if value="@$ship.exists">
+          <do_if value="typeof $ident == datatype.table and $ident.$ship? and typeof $ident.$ship == datatype.string and $ident.$ship != ''">
+            <set_object_name object="$ship" name="$ident.$ship" />
+          </do_if>
+          <set_value name="$startMoney" exact="if @Globals.$startMoney then Globals.$startMoney else 10000Cr" />
+          <do_if value="$f.money lt $startMoney">
+            <transfer_money from="faction.argon" to="$f" amount="$startMoney - $f.money" />
+          </do_if>
+          <set_value name="Globals.$home.{'$' + $slot}" exact="$ship" />
+          <debug_text text="'[X4Online] join: slot %s is a new player: starting ship %s in %s (start %s), money %s Cr; room to the other starts %s m'.[$slot, $ship.knownname, $sec.knownname, $start, $f.money / 1Cr, if typeof @$spot.$p == datatype.position then ($spot.$room / 1m)i else 'n/a']" filter="general" />
+          <run_actions ref="Grant_HQ">
+            <param name="slot" value="$slot" />
+            <param name="f" value="$f" />
+            <param name="sec" value="$sec" />
+            <param name="near" value="$ship" />
+          </run_actions>
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] join: =ERROR= no starting ship for slot %s (start %s)'.[$slot, $start]" filter="general" />
+        </do_else>
+        <run_actions ref="Apply_Identity">
+          <param name="slot" value="$slot" />
+          <param name="f" value="$f" />
+          <param name="ident" value="$ident" />
+        </run_actions>
+        <return value="@$ship" />
+      </actions>
+    </library>
+
+    <library name="Grant_HQ" purpose="run_actions">
+      <params>
+        <param name="slot" />
+        <param name="f" />
+        <param name="sec" />
+        <param name="near" default="null" />
+      </params>
+      <actions>
+        <do_if value="not Globals.$hqOf?">
+          <set_value name="Globals.$hqOf" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$hqList?">
+          <set_value name="Globals.$hqList" exact="[]" />
+        </do_if>
+        <set_value name="$key" exact="'$' + $slot" />
+        <do_if value="@Globals.$hqOf.{$key}.exists">
+          <return value="Globals.$hqOf.{$key}" />
+        </do_if>
+        <set_value name="$hq" exact="null" />
+        <set_value name="$spot" exact="null" />
+        <do_if value="@$near.exists">
+          <run_actions ref="Home_Ships_In" result="$ships">
+            <param name="sec" value="$sec" />
+          </run_actions>
+          <run_actions ref="HQ_Spot" result="$spot">
+            <param name="sec" value="$sec" />
+            <param name="near" value="$near" />
+            <param name="ships" value="$ships" />
+          </run_actions>
+          <do_if value="typeof @$spot.$p == datatype.position">
+            <create_station name="$hq" macro="macro.station_pla_headquarters_base_01_macro" sector="$sec" constructionplan="'x4ep1_playerheadquarters_with_dock'" owner="$f" state="componentstate.operational">
+              <position value="$spot.$p" />
+            </create_station>
+          </do_if>
+        </do_if>
+        <do_if value="not @$hq.exists">
+          <create_station name="$hq" macro="macro.station_pla_headquarters_base_01_macro" sector="$sec" constructionplan="'x4ep1_playerheadquarters_with_dock'" owner="$f" state="componentstate.operational">
+            <safepos object="$sec" />
+          </create_station>
+        </do_if>
+        <do_if value="not @$hq.exists">
+          <debug_text text="'[X4Online] join: =ERROR= no HQ made for slot %s in %s'.[$slot, @$sec.knownname]" filter="general" />
+          <return value="null" />
+        </do_if>
+        <do_if value="$hq.isconstruction">
+          <restore_object object="$hq" />
+        </do_if>
+        <find_object_component name="$rm" object="$hq" checkoperational="false" macro="macro.landmarks_player_hq_01_research_macro" />
+        <do_if value="$rm">
+          <do_if value="$rm.isconstruction">
+            <restore_object object="$rm" />
+          </do_if>
+          <set_object_name object="$rm" page="20104" line="101701" />
+        </do_if>
+        <do_if value="not $hq.defencenpc">
+          <create_cue_actor cue="Globals" name="$dc">
+            <select tags="controlpost.defence.tag" />
+            <owner exact="$f" />
+          </create_cue_actor>
+          <do_if value="$dc">
+            <assign_control_entity object="$hq" actor="$dc" post="controlpost.defence" transfer="true" />
+            <remove_cue_actor actor="$dc" cue="Globals" />
+          </do_if>
+        </do_if>
+        <do_if value="not $hq.engineer">
+          <create_cue_actor cue="Globals" name="$ec">
+            <select tags="controlpost.engineer.tag" />
+            <owner exact="$f" />
+          </create_cue_actor>
+          <do_if value="$ec">
+            <assign_control_entity object="$hq" actor="$ec" post="controlpost.engineer" transfer="true" />
+            <remove_cue_actor actor="$ec" cue="Globals" />
+          </do_if>
+        </do_if>
+        <set_value name="Globals.$hqOf.{$key}" exact="$hq" />
+        <append_to_list name="Globals.$hqList" exact="$hq" />
+        <run_actions ref="HQ_Radius" result="$hr" />
+        <set_value name="Globals.$hqR" exact="[$hr, $hq.size / 2].max" />
+        <set_faction_headquarters faction="$f" station="$hq" />
+        <set_object_name object="$hq" name="'%s HQ'.[$f.name]" />
+        <debug_text text="'[X4Online] join: slot %s gets its HQ %s (%s) in %s, %s km from its starting ship, size %s m, room to the nearest object %s m; HQ claim %s'.[$slot, $hq.knownname, $hq.idcode, $sec.knownname, if @$near.exists then ($hq.distanceto.{$near} / 1km) else -1, ($hq.size / 1m)i, if typeof @$spot.$p == datatype.position then ($spot.$room / 1m)i else 'n/a', $hq.isfactionheadquarters]" filter="general" />
+        <return value="$hq" />
+      </actions>
+    </library>
+
+    <library name="HQ_Radius" purpose="run_actions">
+      <actions>
+        <return value="[10km, if typeof @Globals.$hqR == datatype.length then Globals.$hqR else 10km].max" />
+      </actions>
+    </library>
+
+    <library name="Home_Ships_In" purpose="run_actions">
+      <params>
+        <param name="sec" />
+      </params>
+      <actions>
+        <set_value name="$l" exact="[]" />
+        <do_for_each name="$k" valuename="$h" in="if typeof @Globals.$home == datatype.table then Globals.$home else table[]">
+          <do_if value="@$h.exists and @$h.sector == $sec">
+            <append_to_list name="$l" exact="$h" />
+          </do_if>
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="HQ_Spot" purpose="run_actions">
+      <params>
+        <param name="sec" />
+        <param name="near" />
+        <param name="ships" default="[]" />
+      </params>
+      <actions>
+        <find_station name="$sts" space="$sec" multiple="true" />
+        <run_actions ref="HQ_Radius" result="$r" />
+        <run_actions ref="Free_Spot" result="$f">
+          <param name="sec" value="$sec" />
+          <param name="near" value="$near" />
+          <param name="min" value="20km" />
+          <param name="max" value="30km" />
+          <param name="r" value="$r" />
+          <param name="sts" value="$sts" />
+          <param name="ships" value="$ships" />
+          <param name="tries" value="24" />
+        </run_actions>
+        <return value="$f" />
+      </actions>
+    </library>
+
+    <library name="Ship_Spot" purpose="run_actions">
+      <params>
+        <param name="sec" />
+        <param name="st" />
+        <param name="ships" default="[]" />
+        <param name="hqs" default="[]" />
+      </params>
+      <actions>
+        <run_actions ref="Free_Spot" result="$f">
+          <param name="sec" value="$sec" />
+          <param name="near" value="$st" />
+          <param name="min" value="3km" />
+          <param name="max" value="5km" />
+          <param name="r" value="1km" />
+          <param name="sts" value="$hqs" />
+          <param name="ships" value="$ships" />
+          <param name="tries" value="12" />
+        </run_actions>
+        <return value="$f" />
+      </actions>
+    </library>
+
+    <library name="Free_Spot" purpose="run_actions">
+      <params>
+        <param name="sec" />
+        <param name="near" />
+        <param name="min" />
+        <param name="max" />
+        <param name="r" />
+        <param name="sts" default="[]" />
+        <param name="ships" default="[]" />
+        <param name="tries" default="12" />
+      </params>
+      <actions>
+        <create_position name="$c" space="$sec" object="$near" />
+        <set_value name="$best" exact="null" />
+        <set_value name="$bestRoom" exact="0m" />
+        <do_all exact="$tries">
+          <set_value name="$yaw" min="0deg" max="360deg" />
+          <set_value name="$d" min="$min" max="$max" />
+          <set_value name="$p" exact="null" />
+          <get_safe_pos result="$p" sector="$sec" x="$c.x + sin($yaw) * $d" y="$c.y" z="$c.z + cos($yaw) * $d" radius="$r" allowyaxis="false" includeplotbox="true" />
+          <do_if value="typeof $p == datatype.position">
+            <set_value name="$room" exact="1000km" />
+            <do_for_each name="$y" in="$sts">
+              <do_if value="@$y.exists and $y != $near">
+                <set_value name="$gap" exact="$y.distanceto.[$sec, $p] - $r - $y.size / 2" />
+                <do_if value="$gap lt $room">
+                  <set_value name="$room" exact="$gap" />
+                </do_if>
+              </do_if>
+            </do_for_each>
+            <do_for_each name="$y" in="$ships">
+              <do_if value="@$y.exists and $y != $near">
+                <set_value name="$gap" exact="$y.distanceto.[$sec, $p] - $r - 1km" />
+                <do_if value="$gap lt $room">
+                  <set_value name="$room" exact="$gap" />
+                </do_if>
+              </do_if>
+            </do_for_each>
+            <do_if value="not $best or $room gt $bestRoom">
+              <set_value name="$best" exact="$p" />
+              <set_value name="$bestRoom" exact="$room" />
+            </do_if>
+            <do_if value="$room ge 0m">
+              <break />
+            </do_if>
+          </do_if>
+        </do_all>
+        <return value="table[ $p = $best, $room = $bestRoom ]" />
+      </actions>
+    </library>
+
+    <library name="Apply_Identity" purpose="run_actions">
+      <params>
+        <param name="slot" />
+        <param name="f" />
+        <param name="ident" />
+      </params>
+      <actions>
+        <set_value name="$key" exact="'$' + $slot" />
+        <do_if value="not Globals.$ident?">
+          <set_value name="Globals.$ident" exact="table[]" />
+        </do_if>
+        <set_value name="$done" exact="false" />
+        <do_if value="Globals.$ident.{$key}?">
+          <debug_text text="'[X4Online] join: slot %s keeps its faction identity (%s, set at its first join)'.[$slot, Globals.$ident.{$key}.$name]" filter="general" />
+        </do_if>
+        <do_elseif value="typeof $ident != datatype.table or not $ident.$name? or $ident.$name == ''">
+          <debug_text text="'[X4Online] join: slot %s gets no faction identity (the app sent none)'.[$slot]" filter="general" />
+        </do_elseif>
+        <do_else>
+          <set_value name="$short" exact="if @$ident.$short and $ident.$short != '' then $ident.$short else $f.shortname" />
+          <set_value name="$desc" exact="if @$ident.$desc and $ident.$desc != '' then $ident.$desc else 'An independent player faction.'" />
+          <set_faction_identity faction="$f" name="$ident.$name" description="$desc" shortname="$short" prefixname="$short" />
+          <set_value name="Globals.$ident.{$key}" exact="table[ $name = $ident.$name, $short = $short, $desc = $desc, $logo = if @$ident.$logo then $ident.$logo else 0, $ship = if $ident.$ship? and typeof $ident.$ship == datatype.string then $ident.$ship else '', $at = player.age ]" />
+          <set_value name="$done" exact="true" />
+          <debug_text text="'[X4Online] join: slot %s founded %s (%s), logo %s'.[$slot, $ident.$name, $short, Globals.$ident.{$key}.$logo]" filter="general" />
+          <do_if value="@Globals.$hqOf.{$key}.exists">
+            <set_object_name object="Globals.$hqOf.{$key}" name="'%s HQ'.[$ident.$name]" />
+          </do_if>
+        </do_else>
+        <return value="$done" />
+      </actions>
+    </library>
+
+    <cue name="Join_Request" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Join'" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$slot" exact="if typeof $p == datatype.table then $p.$slot else $p" />
+        <set_value name="$start" exact="if typeof $p == datatype.table and $p.$start? and $p.$start != '' then $p.$start else 'argon'" />
+        <do_if value="md.X4Online.Globals.$role != 'host'">
+          <debug_text text="'[X4Online] join: slot %s asked to join, but this game is not the host'.[$slot]" filter="general" />
+        </do_if>
+        <do_else>
+          <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+            <param name="slot" value="$slot" />
+          </run_actions>
+          <do_if value="$f and $f != faction.player">
+            <set_value name="$ident" exact="if typeof $p == datatype.table and $p.$name? then table[ $name = $p.$name, $short = @$p.$short, $desc = @$p.$desc, $logo = @$p.$logo, $ship = @$p.$ship ] else null" />
+            <run_actions ref="Starting_Ship">
+              <param name="slot" value="$slot" />
+              <param name="f" value="$f" />
+              <param name="start" value="$start" />
+              <param name="ident" value="$ident" />
+            </run_actions>
+          </do_if>
+          <set_value name="Globals.$joining" exact="$slot" />
+          <do_if value="$f and $f != faction.player">
+            <find_station name="$keepHostList" owner="$f" space="player.galaxy" multiple="true" />
+            <do_if value="not Globals.$stKeep?">
+              <set_value name="Globals.$stKeep" exact="table[]" />
+            </do_if>
+            <set_value name="Globals.$stKeep.{'$' + $slot}" exact="[]" />
+            <do_if value="$keepHostList.count gt 0">
+              <set_value name="player.entity.$x4o_stkeepHost" exact="$keepHostList" />
+              <raise_lua_event name="'X4Online.StKeepHost'" param="$slot" />
+            </do_if>
+          </do_if>
+          <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$joinHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$joinHold" />
+          <set_value name="Globals.$joinSaveAt" exact="[player.age + global.$X4O_Rate.$joinSaveAfter, (if Globals.$loadedAt? then Globals.$loadedAt else 0s) + global.$X4O_Rate.$joinSettle].max" />
+          <debug_text text="'[X4Online] join: slot %s: saving in %s s (loaded at %s)'.[$slot, Globals.$joinSaveAt - player.age, @Globals.$loadedAt]" filter="general" />
+          <signal_cue_instantly cue="Join_Save_Later" param="$slot" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="On_StKept" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_StationSet'" control="'Kept'" />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param3" />
+        <do_if value="Globals.$stKeep? and typeof @Globals.$stKeep.{'$' + $q.$slot} == datatype.list">
+          <append_to_list name="Globals.$stKeep.{'$' + $q.$slot}" exact="[$q.$c, $q.$j]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Join_Save_Later" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$slot" exact="event.param" />
+      </actions>
+      <cues>
+        <cue name="Join_Save_Now" checkinterval="0.5s">
+          <conditions>
+            <check_value value="player.age ge @Globals.$joinSaveAt" />
+          </conditions>
+          <actions>
+            <debug_text text="'[X4Online] join: saving for slot %s'.[$slot]" filter="general" />
+            <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+            <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+            <raise_lua_event name="'X4Online.SessionSave'" param="'join'" />
+            <signal_cue_instantly cue="Join_Save_Timeout" param="$slot" />
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <cue name="Save_Hold" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'SaveHold'" />
+      </conditions>
+      <actions>
+        <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+      </actions>
+    </cue>
+
+    <cue name="Save_Refused" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'SaveRefused'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$savesRefused" exact="@Globals.$savesRefused + 1" />
+        <show_notification text="'\033#FFFFD040#X4 Online\n' + 'The host saves this universe. Your own progress is kept for you.' + '\033X'" priority="2" />
+      </actions>
+    </cue>
+
+    <cue name="Join_Saved" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="@Globals.$joining gt 0 and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$slot" exact="Globals.$joining" />
+        <set_value name="Globals.$joining" exact="0" />
+        <set_value name="Globals.$savedAt" exact="player.age" />
+        <run_actions ref="md.X4Online_Money.Rebase">
+          <param name="slot" value="$slot" />
+        </run_actions>
+        <debug_text text="'[X4Online] join: saved for slot %s'.[$slot]" filter="general" />
+        <raise_lua_event name="'X4Online.JoinSaved'" param="$slot" />
+      </actions>
+    </cue>
+
+    <cue name="Holding_Notice" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Holding'" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$who" exact="if @$p.$names != '' then $p.$names else 'A player'" />
+        <set_value name="$text" exact="'%s %s joining. The game stays paused until they are in.'.[$who, if @$p.$count gt 1 then 'are' else 'is']" />
+        <do_if value="@$p.$saving == 1">
+          <set_value name="$text" exact="if @$p.$paused == 1 then 'The host is saving. The game pauses for a moment.' else 'The host saved.'" />
+        </do_if>
+        <show_notification text="'\033#FFFFD040#X4 Online\n' + $text + '\033X'" priority="2" />
+        <debug_text text="'[X4Online] join: notice: ' + $text" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Pause_Notice" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Paused'" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$who" exact="if @$p.$name != '' then $p.$name else 'A player'" />
+        <set_value name="$text" exact="'%s paused the game.'.[$who]" />
+        <do_if value="@$p.$what == 'resumed'">
+          <set_value name="$text" exact="'%s resumed the game.'.[$who]" />
+        </do_if>
+        <do_elseif value="@$p.$what == 'refused'">
+          <set_value name="$text" exact="'%s paused the game. Only they or the host can resume it.'.[$who]" />
+        </do_elseif>
+        <set_value name="Globals.$pauseNotices" exact="@Globals.$pauseNotices + 1" />
+        <show_notification text="'\033#FFFFD040#X4 Online\n' + $text + '\033X'" priority="2" />
+        <debug_text text="'[X4Online] join: notice: ' + $text" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Leave_Save" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Leave'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$leaving" exact="true" />
+        <debug_text text="'[X4Online] join: the host leaves: saving before X4 closes'" filter="general" />
+        <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <raise_lua_event name="'X4Online.SessionSave'" param="'leave'" />
+      </actions>
+    </cue>
+
+    <cue name="Leave_Saved" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="@Globals.$leaving" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$leaving" exact="false" />
+        <debug_text text="'[X4Online] join: saved; X4 closes'" filter="general" />
+        <raise_lua_event name="'X4Online.Quit'" />
+      </actions>
+    </cue>
+
+    <cue name="Fog_Save" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'FogSave'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$checkpointing" exact="false" />
+        <set_value name="Globals.$fogSaving" exact="true" />
+        <remove_value name="Globals.$fogAskedAt" />
+        <set_value name="$host" exact="if md.X4Online_Authority.Globals.$host? then md.X4Online_Authority.Globals.$host else 1" />
+        <run_actions ref="Prog_Send_Inventory">
+          <param name="always" value="true" />
+        </run_actions>
+        <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'lv', $data = table[ $n = 1 ] ]" />
+        <set_value name="Globals.$handBackAt" exact="player.age" />
+        <debug_text text="'[X4Online] join: leaving: handing this game\'s sectors back to the host, then a private save for this player fog of war'" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Fog_Save_Handed" instantiate="true" checkinterval="500ms">
+      <conditions>
+        <check_value value="@Globals.$fogSaving and Globals.$handBackAt?" />
+      </conditions>
+      <actions>
+        <set_value name="$me" exact="md.X4Online.Globals.$slot" />
+        <set_value name="$owned" exact="0" />
+        <do_if value="md.X4Online_Authority.Globals.$owner?">
+          <do_for_each name="$k" valuename="$o" in="md.X4Online_Authority.Globals.$owner">
+            <do_if value="$o == $me">
+              <set_value name="$owned" operation="add" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$owned gt 0">
+          <remove_value name="Globals.$handedAt" />
+        </do_if>
+        <do_elseif value="not Globals.$handedAt?">
+          <set_value name="Globals.$handedAt" exact="player.age" />
+        </do_elseif>
+        <do_if value="(Globals.$handedAt? and player.age ge Globals.$handedAt + global.$X4O_Rate.$handBackQuiet) or player.age ge Globals.$handBackAt + global.$X4O_Rate.$handBackMax">
+          <debug_text text="'[X4Online] join: leaving: %s sectors still run here after %ss; the private save now'.[$owned, player.age - Globals.$handBackAt]" filter="general" />
+          <remove_value name="Globals.$handBackAt" />
+          <remove_value name="Globals.$handedAt" />
+          <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="Globals.$fogAskedAt" exact="player.age" />
+          <raise_lua_event name="'X4Online.PrivateSave'" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Fog_Save_Again" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@Globals.$fogSaving and Globals.$fogAskedAt? and player.age ge Globals.$fogAskedAt + global.$X4O_Rate.$fogAskAgain" />
+      </conditions>
+      <actions>
+        <debug_text text="'[X4Online] join: leaving: no save yet, asking again (player in %s, occupied %s)'.[@player.container.knownname, @player.occupiedship.knownname]" filter="general" />
+        <set_value name="Globals.$fogAskedAt" exact="player.age" />
+        <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <raise_lua_event name="'X4Online.PrivateSave'" />
+      </actions>
+    </cue>
+
+    <cue name="Fog_Saved" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="@Globals.$fogSaving and @player.entity.$x4o_privateSaving == 1" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$fogSaving" exact="false" />
+        <raise_lua_event name="'X4Online.FogSaved'" />
+      </actions>
+    </cue>
+
+    <cue name="Checkpoint" instantiate="true">
+      <conditions>
+        <check_any>
+          <event_ui_triggered screen="'X4Online_Join'" control="'Checkpoint'" />
+          <event_cue_signalled />
+        </check_any>
+        <check_value value="not @Globals.$fogSaving and not @Globals.$leaving and not @Globals.$checkpointing" />
+        <check_value value="not @player.entity.$mpt_nocp" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$checkpointing" exact="true" />
+        <set_value name="Globals.$cpAskedAt" exact="player.age" />
+        <set_value name="Globals.$cpPending" exact="true" />
+        <debug_text text="'[X4Online] join: checkpoint: a private save for this player progress'" filter="general" />
+        <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+      </actions>
+    </cue>
+
+    <cue name="Checkpoint_Go" instantiate="true" checkinterval="0.1s">
+      <conditions>
+        <check_value value="@Globals.$cpPending" />
+      </conditions>
+      <actions>
+        <set_value name="$quiet" exact="not md.X4Online.Globals.$netAt? or player.age ge md.X4Online.Globals.$netAt + global.$X4O_Rate.$saveQuiet" />
+        <set_value name="$over" exact="player.age ge Globals.$cpAskedAt + global.$X4O_Rate.$saveHoldMax" />
+        <do_if value="$quiet or $over">
+          <set_value name="Globals.$cpPending" exact="false" />
+          <do_if value="not Globals.$cpStats?">
+            <set_value name="Globals.$cpStats" exact="table[ $saves = 0, $held = 0, $gaveUp = 0 ]" />
+          </do_if>
+          <set_value name="Globals.$cpStats.$saves" operation="add" />
+          <do_if value="player.age gt Globals.$cpAskedAt">
+            <set_value name="Globals.$cpStats.$held" operation="add" />
+          </do_if>
+          <do_if value="not $quiet">
+            <set_value name="Globals.$cpStats.$gaveUp" operation="add" />
+          </do_if>
+          <debug_text text="'[X4Online] join: checkpoint: saving after %ss (quiet %s); stats %s'.[(player.age - Globals.$cpAskedAt) / 1s, $quiet, Globals.$cpStats]" filter="general" />
+          <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <raise_lua_event name="'X4Online.PrivateSave'" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Checkpoint_Lapsed" instantiate="true" checkinterval="5s">
+      <conditions>
+        <check_value value="@Globals.$checkpointing and Globals.$cpAskedAt? and player.age ge Globals.$cpAskedAt + global.$X4O_Rate.$checkpointLapse" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$checkpointing" exact="false" />
+        <debug_text text="'[X4Online] join: checkpoint: no save within 30 s; the next one in 10 minutes'" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Autosave_Tick" instantiate="true" checkinterval="30s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' and not @Globals.$leaving and @player.entity.$x4o_hostSaveEvery gt 0 and (not Globals.$hostSaveNext? or player.age ge Globals.$hostSaveNext)" />
+      </conditions>
+      <actions>
+        <do_if value="Globals.$hostSaveNext?">
+          <raise_lua_event name="'X4Online.HostAutosave'" />
+        </do_if>
+        <set_value name="Globals.$hostSaveNext" exact="player.age + (player.entity.$x4o_hostSaveEvery)s" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Autosave" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'HostAutosave'" />
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+        <raise_lua_event name="'X4Online.SessionSave'" param="'autosave'" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Saved_Hold" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="@md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$hostSaveNext" exact="player.age + (if @player.entity.$x4o_hostSaveEvery gt 0 then player.entity.$x4o_hostSaveEvery else 600)s" />
+        <raise_lua_event name="'X4Online.HostSaved'" />
+      </actions>
+    </cue>
+
+    <cue name="Checkpoint_Saved" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="@Globals.$checkpointing and not @Globals.$fogSaving and @player.entity.$x4o_privateSaving == 1" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$checkpointing" exact="false" />
+        <set_value name="Globals.$cpSavedAt" exact="player.age" />
+        <raise_lua_event name="'X4Online.CheckpointSaved'" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Saved" instantiate="true">
+      <conditions>
+        <event_game_saved />
+        <check_value value="md.X4Online.Globals.$role? and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.Saved'" />
+      </actions>
+    </cue>
+
+    <cue name="Join_Save_Timeout" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="30s" />
+      <actions>
+        <do_if value="@Globals.$loadedAt gt player.age - global.$X4O_Rate.$joinSaveTimer">
+          <do_if value="md.X4Online.Globals.$role == 'host' and Globals.$joining == event.param">
+            <set_value name="Globals.$joining" exact="0" />
+          </do_if>
+        </do_if>
+        <do_elseif value="Globals.$joining == event.param">
+          <set_value name="Globals.$joining" exact="0" />
+          <debug_text text="'[X4Online] join: =ERROR= no save within 30 s for slot %s'.[event.param]" filter="general" />
+          <signal_cue_instantly cue="md.X4Online.Send" param="'game|joinfailed|%s|the save did not happen'.[event.param]" />
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$loadedAt" exact="player.age" />
+        <do_if value="not Globals.$view?">
+          <set_value name="Globals.$view" exact="1" />
+          <set_value name="Globals.$joining" exact="0" />
+          <set_value name="Globals.$home" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$ident?">
+          <set_value name="Globals.$ident" exact="table[]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Host_HQ_Name" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Session" />
+        <check_value value="@md.X4Online.Globals.$role == 'host' and @player.headquarters.exists" />
+      </conditions>
+      <actions>
+        <set_value name="$hq" exact="player.headquarters" />
+        <do_if value="$hq.knownname == $hq.macro.name or $hq.knownname == '%s %s'.[faction.player.shortname, $hq.macro.name]">
+          <set_object_name object="$hq" name="'%s HQ'.[faction.player.name]" />
+          <debug_text text="'[X4Online] join: the host\'s HQ is named %s'.[$hq.knownname]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Session" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Session" />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and event.param gt 1" />
+      </conditions>
+      <actions>
+        <set_value name="$slot" exact="event.param" />
+        <set_value name="Globals.$wasJoiner" exact="true" />
+        <set_value name="$view" exact="if Globals.$view? then Globals.$view else 1" />
+        <do_if value="$view != $slot">
+          <signal_cue_instantly cue="Swap" param="table[ $slot = $slot, $view = $view ]" />
+        </do_if>
+        <do_else>
+          <do_if value="@Globals.$earlySwap == $slot">
+            <remove_value name="Globals.$earlySwap" />
+            <set_value name="$id" exact="@Globals.$ident.{'$' + $slot}" />
+            <do_if value="$id and $id.$logo? and $id.$logo gt 0">
+              <raise_lua_event name="'X4Online.Logo'" param="$id.$logo" />
+            </do_if>
+          </do_if>
+          <raise_lua_event name="'X4Online.InView'" param="$slot" />
+          <signal_cue_instantly cue="Prog_Restore" param="$slot" />
+          <signal_cue_instantly cue="md.X4Online_Inert.Make_Inert" />
+          <run_actions ref="md.X4Online_Story.Story_Guard" result="$story" />
+          <run_actions ref="Drop_Missions" />
+          <do_if value="@Globals.$joining == $slot">
+            <signal_cue_instantly cue="Joined" param="$slot" />
+          </do_if>
+        </do_else>
+      </actions>
+    </cue>
+
+    <library name="Drop_Missions" purpose="run_actions">
+      <actions>
+        <do_if value="@md.X4Online.Globals.$role == 'joiner' and not @Globals.$missionsDropped">
+          <set_value name="Globals.$missionsDropped" exact="true" />
+          <raise_lua_event name="'X4Online.DropMissions'" />
+          <signal_cue_instantly cue="md.X4Online_HeldBack.Explain" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Ships_Of" purpose="run_actions">
+      <params>
+        <param name="f" />
+      </params>
+      <actions>
+        <find_ship name="$found" owner="$f" space="player.galaxy" multiple="true" recursive="true" />
+        <set_value name="$all" exact="[]" />
+        <do_for_each name="$y" in="$found">
+          <do_if value="@$y.sector.exists and not $y.isunit and not $y.ismasstraffic">
+            <append_to_list name="$all" exact="$y" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$puppets" exact="[]" />
+        <do_if value="md.X4Online_Puppets.Globals.$puppets?">
+          <do_for_each name="$k" valuename="$pp" in="md.X4Online_Puppets.Globals.$puppets">
+            <do_if value="@$pp.$ship.exists">
+              <append_to_list name="$puppets" exact="$pp.$ship" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <set_value name="$ships" exact="[]" />
+        <do_for_each name="$s" in="$all">
+          <do_if value="$puppets.indexof.{$s} == 0">
+            <append_to_list name="$ships" exact="$s" />
+          </do_if>
+        </do_for_each>
+        <return value="$ships" />
+      </actions>
+    </library>
+
+    <library name="Move_Ships" purpose="run_actions">
+      <params>
+        <param name="ships" />
+        <param name="snaps" />
+        <param name="owner" />
+      </params>
+      <actions>
+        <do_for_each name="$s" in="$ships" counter="$i">
+          <do_if value="$s.exists">
+            <set_value name="$snaps.{$i}.$owner" exact="$owner" />
+            <run_actions ref="md.X4Online_State.Apply_State">
+              <param name="ship" value="$s" />
+              <param name="snap" value="$snaps.{$i}" />
+            </run_actions>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </library>
+
+    <library name="Free_Seat" purpose="run_actions">
+      <params>
+        <param name="ship" />
+      </params>
+      <actions>
+        <set_value name="$pilot" exact="if @$ship.assignedaipilot then $ship.assignedaipilot else @$ship.pilot" />
+        <do_if value="$pilot and $pilot != player.entity">
+          <abort_scripts entity="$pilot" />
+          <dismiss_control_entity object="$ship" actor="$pilot" />
+          <remove_actor_from_room actor="$pilot" destroy="true" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Snaps" purpose="run_actions">
+      <params>
+        <param name="ships" />
+      </params>
+      <actions>
+        <set_value name="$snaps" exact="[]" />
+        <do_for_each name="$s" in="$ships">
+          <run_actions ref="md.X4Online_State.Capture_State" result="$cs">
+            <param name="ship" value="$s" />
+          </run_actions>
+          <append_to_list name="$snaps" exact="$cs" />
+        </do_for_each>
+        <return value="$snaps" />
+      </actions>
+    </library>
+
+    <cue name="Swap" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$slot" exact="event.param.$slot" />
+        <set_value name="$view" exact="event.param.$view" />
+        <set_value name="$p" exact="faction.player" />
+        <set_value name="$mine" exact="global.$X4O_SlotFac.{if $slot ge 2 and $slot le global.$X4O_SlotFac.count + 1 then $slot - 1 else 1}" />
+        <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$other">
+          <param name="slot" value="$view" />
+        </run_actions>
+        <run_actions ref="Ships_Of" result="$mShips">
+          <param name="f" value="$mine" />
+        </run_actions>
+        <set_value name="$home" exact="@Globals.$home.{'$' + $slot}" />
+        <do_if value="not @$home.exists or $mShips.indexof.{$home} == 0">
+          <set_value name="$home" exact="null" />
+          <do_for_each name="$s" in="$mShips">
+            <do_if value="not $home and ($s.isclass.ship_s or $s.isclass.ship_m)">
+              <set_value name="$home" exact="$s" />
+            </do_if>
+          </do_for_each>
+          <do_if value="not $home and $mShips.count gt 0">
+            <set_value name="$home" exact="$mShips.{1}" />
+          </do_if>
+        </do_if>
+        <do_if value="not $other or $other == $p">
+          <debug_text text="'[X4Online] join: =ERROR= no faction for slot %s on slot %s; no swap'.[$view, $slot]" filter="general" />
+        </do_if>
+        <do_elseif value="not $home and @event.param.$early">
+        </do_elseif>
+        <do_elseif value="not $home and @Globals.$joining != $slot">
+          <signal_cue_instantly cue="Ask_Join" param="$slot" />
+        </do_elseif>
+        <do_elseif value="not $home">
+          <debug_text text="'[X4Online] join: =ERROR= slot %s joined with no ship of its own in the save from the host'.[$slot]" filter="general" />
+        </do_elseif>
+        <do_else>
+          <set_value name="Globals.$quietUntil" exact="player.age + global.$X4O_Rate.$swapQuiet" />
+          <run_actions ref="md.X4Online_World.Npc_Factions" result="$facs" />
+          <set_value name="$types" exact="['generaluseequipment', 'militaryequipment', 'generaluseship', 'militaryship', 'capitalequipment', 'capitalship', 'police', 'station_gen_basic']" />
+
+          <run_actions ref="Ships_Of" result="$pShips">
+            <param name="f" value="$p" />
+          </run_actions>
+          <find_station name="$pSt" owner="$p" space="player.galaxy" multiple="true" />
+          <find_station name="$mSt" owner="$mine" space="player.galaxy" multiple="true" />
+          <run_actions ref="md.X4Online_Deploy.Objects_Of" result="$pDep">
+            <param name="f" value="$p" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Deploy.Objects_Of" result="$mDep">
+            <param name="f" value="$mine" />
+          </run_actions>
+          <run_actions ref="Snaps" result="$pSnaps">
+            <param name="ships" value="$pShips" />
+          </run_actions>
+          <run_actions ref="Snaps" result="$mSnaps">
+            <param name="ships" value="$mShips" />
+          </run_actions>
+          <set_value name="$o" exact="table[ $pm = $p.money, $mm = $mine.money, $pname = $p.rawname, $mname = $mine.rawname, $pshort = $p.shortname, $mshort = $mine.shortname, $pdesc = $p.description, $mdesc = $mine.description, $pm2 = $p.relationto.{$mine}, $m2p = $mine.relationto.{$p} ]" />
+          <run_actions ref="md.X4Online_State.S6_Rows" result="$pRows">
+            <param name="a" value="$p" />
+            <param name="fl" value="$facs" />
+          </run_actions>
+          <run_actions ref="md.X4Online_State.S6_Rows" result="$mRows">
+            <param name="a" value="$mine" />
+            <param name="fl" value="$facs" />
+          </run_actions>
+          <run_actions ref="md.X4Online_State.Licence_Set" result="$pL">
+            <param name="f" value="$p" />
+            <param name="types" value="$types" />
+            <param name="facs" value="$facs" />
+          </run_actions>
+          <run_actions ref="md.X4Online_State.Licence_Set" result="$mL">
+            <param name="f" value="$mine" />
+            <param name="types" value="$types" />
+            <param name="facs" value="$facs" />
+          </run_actions>
+
+          <run_actions ref="Move_Ships">
+            <param name="ships" value="$mShips" />
+            <param name="snaps" value="$mSnaps" />
+            <param name="owner" value="$p" />
+          </run_actions>
+          <do_if value="$home">
+            <run_actions ref="Free_Seat">
+              <param name="ship" value="$home" />
+            </run_actions>
+            <teleport_player object="$home" instant="true" force="true" />
+          </do_if>
+          <run_actions ref="Move_Ships">
+            <param name="ships" value="$pShips" />
+            <param name="snaps" value="$pSnaps" />
+            <param name="owner" value="$other" />
+          </run_actions>
+          <set_value name="$pHQ" exact="@player.headquarters" />
+          <set_value name="$mHQ" exact="@Globals.$hqOf.{'$' + $slot}" />
+          <set_value name="$keepList" exact="[]" />
+          <do_for_each name="$st" in="$pSt">
+            <append_to_list name="$keepList" exact="$st" />
+          </do_for_each>
+          <do_for_each name="$st" in="$mSt">
+            <append_to_list name="$keepList" exact="$st" />
+          </do_for_each>
+          <set_value name="player.entity.$x4o_stkeepList" exact="$keepList" />
+          <raise_lua_event name="'X4Online.StKeepRead'" />
+          <do_for_each name="$st" in="$pSt">
+            <set_owner object="$st" faction="$other" />
+          </do_for_each>
+          <do_for_each name="$st" in="$mSt">
+            <set_owner object="$st" faction="$p" />
+          </do_for_each>
+          <set_value name="player.entity.$x4o_stkeepJson" exact="if Globals.$stKeep? and typeof @Globals.$stKeep.{'$' + $slot} == datatype.list then Globals.$stKeep.{'$' + $slot} else []" />
+          <raise_lua_event name="'X4Online.StKeepApply'" />
+          <do_if value="@$mHQ.exists and $mHQ.owner == $p">
+            <set_faction_headquarters faction="$p" station="$mHQ" />
+          </do_if>
+          <do_if value="@$pHQ.exists and $pHQ != $mHQ and $pHQ.owner == $other">
+            <set_faction_headquarters faction="$other" station="$pHQ" />
+          </do_if>
+          <debug_text text="'[X4Online] join: slot %s HQ %s (%s), player.headquarters %s; the view slot keeps %s'.[$slot, @$mHQ.knownname, @$mHQ.idcode, @player.headquarters.idcode, @$pHQ.idcode]" filter="general" />
+          <do_for_each name="$dp" in="$pDep">
+            <set_owner object="$dp" faction="$other" />
+          </do_for_each>
+          <do_for_each name="$dp" in="$mDep">
+            <set_owner object="$dp" faction="$p" />
+          </do_for_each>
+          <run_actions ref="md.X4Online_Deploy.Reset_View" />
+
+          <do_if value="$o.$mm ge $o.$pm">
+            <do_if value="$o.$mm gt $o.$pm">
+              <transfer_money from="$mine" to="$p" amount="$o.$mm - $o.$pm" />
+            </do_if>
+            <do_if value="$other != $mine and $o.$pm gt 0Cr">
+              <transfer_money from="$mine" to="$other" amount="$o.$pm" />
+            </do_if>
+          </do_if>
+          <do_else>
+            <transfer_money from="$p" to="$other" amount="$o.$pm - $o.$mm" />
+            <do_if value="$other != $mine and $o.$mm gt 0Cr">
+              <transfer_money from="$mine" to="$other" amount="$o.$mm" />
+            </do_if>
+          </do_else>
+          <run_actions ref="md.X4Online_State.S6_Set_Rows">
+            <param name="a" value="$other" />
+            <param name="fl" value="$facs" />
+            <param name="rows" value="$pRows" />
+          </run_actions>
+          <run_actions ref="md.X4Online_State.S6_Set_Rows">
+            <param name="a" value="$p" />
+            <param name="fl" value="$facs" />
+            <param name="rows" value="$mRows" />
+          </run_actions>
+          <set_faction_relation faction="$other" otherfaction="$p" value="$o.$pm2" />
+          <set_faction_relation faction="$p" otherfaction="$other" value="$o.$m2p" />
+          <set_faction_identity faction="$other" name="$o.$pname" shortname="$o.$pshort" prefixname="$o.$pshort" description="$o.$pdesc" />
+          <set_faction_identity faction="$p" name="$o.$mname" shortname="$o.$mshort" prefixname="$o.$mshort" description="$o.$mdesc" />
+          <run_actions ref="md.X4Online_State.Licence_Apply">
+            <param name="f" value="$other" />
+            <param name="types" value="$types" />
+            <param name="want" value="$pL" />
+            <param name="facs" value="$facs" />
+          </run_actions>
+          <run_actions ref="md.X4Online_State.Licence_Apply">
+            <param name="f" value="$p" />
+            <param name="types" value="$types" />
+            <param name="want" value="$mL" />
+            <param name="facs" value="$facs" />
+          </run_actions>
+          <set_value name="$want" exact="@md.X4Online_Rules.Globals.$research.{'$' + $slot}" />
+          <run_actions ref="md.X4Online_Rules.Research_Swap" result="$rs">
+            <param name="want" value="if $want then $want else []" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Known.Apply">
+            <param name="want" value="@md.X4Online_Known.Globals.$known.{'$' + $slot}" />
+            <param name="home" value="$home" />
+            <param name="fog" value="@md.X4Online_Known.Globals.$fog.{'$' + $slot}" />
+          </run_actions>
+
+          <set_value name="Globals.$view" exact="$slot" />
+          <set_value name="Globals.$last" exact="table[ $slot = $slot, $view = $view, $ships = $mShips.count, $hostShips = $pShips.count, $stations = $mSt.count, $hostStations = $pSt.count, $money = $o.$mm, $home = $home, $licences = $mL.count, $research = if $want then $want.count else 0, $added = $rs.$added.count, $removed = $rs.$removed.count ]" />
+          <debug_text text="'[X4Online] join: slot %s took over its empire (the save showed slot %s): %s ships, %s stations, %s Cr, home %s; the host keeps %s ships, %s stations'.[$slot, $view, $mShips.count, $mSt.count, $o.$mm, @$home.knownname, $pShips.count, $pSt.count]" filter="general" />
+          <signal_cue_instantly cue="Watch_Home" param="table[ $ship = $home, $n = 1 ]" />
+          <do_if value="@Globals.$ownerWatch">
+            <raise_lua_event name="'X4Online.WatchOwner'" param="$home" />
+          </do_if>
+          <run_actions ref="md.X4Online_Settings.Restore_Fleet_Names" result="$fnN" />
+          <debug_text text="'[X4Online] join: %s fleet names of this player set again'.[$fnN]" filter="general" />
+          <signal_cue cue="md.X4Online_Settings.Restore_Fleet_Names_Later" />
+          <do_if value="not @event.param.$early">
+            <set_value name="$id" exact="@Globals.$ident.{'$' + $slot}" />
+            <do_if value="$id and $id.$logo? and $id.$logo gt 0">
+              <raise_lua_event name="'X4Online.Logo'" param="$id.$logo" />
+            </do_if>
+            <raise_lua_event name="'X4Online.InView'" param="$slot" />
+            <signal_cue_instantly cue="Prog_Restore" param="$slot" />
+            <signal_cue_instantly cue="md.X4Online_Inert.Make_Inert" />
+            <run_actions ref="md.X4Online_Story.Story_Guard" result="$story" />
+            <run_actions ref="Drop_Missions" />
+          </do_if>
+        </do_else>
+        <do_if value="@Globals.$joining == $slot and not @event.param.$early">
+          <signal_cue_instantly cue="Joined" param="$slot" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Load_Swap" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded' and @Globals.$loadSlot gt 1" />
+      </conditions>
+      <actions>
+        <set_value name="$slot" exact="Globals.$loadSlot" />
+        <remove_value name="Globals.$loadSlot" />
+        <set_value name="$view" exact="if Globals.$view? then Globals.$view else 1" />
+        <do_if value="$view != $slot">
+          <set_value name="Globals.$earlySwap" exact="$slot" />
+          <signal_cue_instantly cue="Swap" param="table[ $slot = $slot, $view = $view, $early = true ]" />
+          <debug_text text="'[X4Online] join: slot %s swapped in at the load (before any radar)'.[$slot]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Ask_Join" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="not @Globals.$asked" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$asked" exact="true" />
+        <set_value name="Globals.$askAcked" exact="false" />
+        <signal_cue_instantly cue="Ask_Send" param="table[ $slot = event.param, $try = 1 ]" />
+      </actions>
+    </cue>
+
+    <cue name="Ask_Send" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 1, $channel = 'jn', $data = table[ $slot = event.param.$slot, $try = event.param.$try ] ]" />
+        <debug_text text="'[X4Online] join: slot %s has no ship in this copy (a new player): asked the host for a late join with a starting ship (try %s)'.[event.param.$slot, event.param.$try]" filter="general" />
+        <signal_cue_instantly cue="Ask_Again" param="event.param" />
+      </actions>
+    </cue>
+
+    <cue name="Ask_Again" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="5s" />
+      <actions>
+        <do_if value="not @Globals.$askAcked and event.param.$try lt 24">
+          <signal_cue_instantly cue="Ask_Send" param="table[ $slot = event.param.$slot, $try = event.param.$try + 1 ]" />
+        </do_if>
+        <do_elseif value="not @Globals.$askAcked">
+          <debug_text text="'[X4Online] join: =ERROR= the host never answered the late-join request of slot %s'.[event.param.$slot]" filter="general" />
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="Ask_Acked" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'AskAcked'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$askAcked" exact="true" />
+      </actions>
+    </cue>
+
+    <cue name="Clear_Asked" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <remove_value name="Globals.$asked" />
+        <do_if value="not Globals.$notices?">
+          <set_value name="Globals.$notices" exact="[]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Prog_Inventory" purpose="run_actions">
+      <actions>
+        <set_value name="$inv" exact="table[]" />
+        <set_value name="$invw" exact="[]" />
+        <set_value name="$tab" exact="player.entity.inventory.table" />
+        <do_for_each name="$w" valuename="$n" in="$tab">
+          <set_value name="$inv.{'$' + $w.id}" exact="$n" />
+          <append_to_list name="$invw" exact="$w.id" />
+        </do_for_each>
+        <return value="table[ $inv = $inv, $invw = $invw ]" />
+      </actions>
+    </library>
+
+    <library name="Prog_Send_Inventory" purpose="run_actions">
+      <params>
+        <param name="always" default="false" />
+      </params>
+      <actions>
+        <run_actions ref="Prog_Inventory" result="$now" />
+        <set_value name="$last" exact="@Globals.$invLast" />
+        <set_value name="$changed" exact="not $last or $last.$invw.count != $now.$invw.count" />
+        <do_if value="not $changed">
+          <do_for_each name="$id" in="$now.$invw">
+            <do_if value="@$last.$inv.{'$' + $id} != $now.$inv.{'$' + $id}">
+              <set_value name="$changed" exact="true" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$changed or $always or not Globals.$invSentAt? or player.age ge Globals.$invSentAt + global.$X4O_Rate.$progResend">
+          <set_value name="$host" exact="if md.X4Online_Authority.Globals.$host? then md.X4Online_Authority.Globals.$host else 1" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'prg', $data = table[ $inv = $now.$inv, $invw = $now.$invw ] ]" />
+          <set_value name="Globals.$invLast" exact="$now" />
+          <set_value name="Globals.$invSentAt" exact="player.age" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Prog_Blueprint" instantiate="true">
+      <conditions>
+        <event_player_blueprint_added />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$view == md.X4Online.Globals.$slot and event.param2" />
+      </conditions>
+      <actions>
+        <set_value name="$host" exact="if md.X4Online_Authority.Globals.$host? then md.X4Online_Authority.Globals.$host else 1" />
+        <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'prg', $data = table[ $bp = event.param2.id ] ]" />
+      </actions>
+    </cue>
+
+    <cue name="Prog_Tick" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @Globals.$view == md.X4Online.Globals.$slot and not @Globals.$fogSaving" />
+      </conditions>
+      <actions>
+        <run_actions ref="Prog_Send_Inventory" />
+      </actions>
+    </cue>
+
+    <cue name="On_Prog" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'prg' and @md.X4Online.Globals.$role == 'host' and @event.param.$from gt 1" />
+      </conditions>
+      <actions>
+        <set_value name="$key" exact="'$' + event.param.$from" />
+        <set_value name="$d" exact="event.param.$data" />
+        <do_if value="not Globals.$prog?">
+          <set_value name="Globals.$prog" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$prog.{$key}?">
+          <set_value name="Globals.$prog.{$key}" exact="table[ $bp = [] ]" />
+        </do_if>
+        <set_value name="$r" exact="Globals.$prog.{$key}" />
+        <do_if value="typeof @$d.$bp == datatype.string and $r.$bp.indexof.{$d.$bp} == 0">
+          <append_to_list name="$r.$bp" exact="$d.$bp" />
+          <debug_text text="'[X4Online] join: slot %s got blueprint %s (kept for it)'.[event.param.$from, $d.$bp]" filter="general" />
+        </do_if>
+        <do_if value="typeof @$d.$inv == datatype.table and typeof @$d.$invw == datatype.list">
+          <set_value name="$r.$inv" exact="$d.$inv" />
+          <set_value name="$r.$invw" exact="$d.$invw" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <library name="Prog_Blueprints_In" purpose="run_actions">
+      <params>
+        <param name="slot" />
+        <param name="l" />
+      </params>
+      <actions>
+        <do_if value="typeof $l != datatype.list or $slot le 1">
+          <return value="0" />
+        </do_if>
+        <set_value name="$key" exact="'$' + $slot" />
+        <do_if value="not Globals.$prog?">
+          <set_value name="Globals.$prog" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$prog.{$key}?">
+          <set_value name="Globals.$prog.{$key}" exact="table[ $bp = [] ]" />
+        </do_if>
+        <set_value name="$r" exact="Globals.$prog.{$key}" />
+        <do_if value="typeof @$r.$bp != datatype.list">
+          <set_value name="$r.$bp" exact="[]" />
+        </do_if>
+        <set_value name="$n" exact="0" />
+        <do_for_each name="$id" in="$l">
+          <do_if value="typeof $id == datatype.string and $r.$bp.indexof.{$id} == 0">
+            <append_to_list name="$r.$bp" exact="$id" />
+            <set_value name="$n" operation="add" />
+          </do_if>
+        </do_for_each>
+        <do_if value="$n gt 0">
+          <debug_text text="'[X4Online] join: slot %s blueprint list: %s added to the record (%s in its list, %s kept)'.[$slot, $n, $l.count, $r.$bp.count]" filter="general" />
+        </do_if>
+        <return value="$n" />
+      </actions>
+    </library>
+
+    <cue name="Prog_Restore" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$r" exact="@Globals.$prog.{'$' + event.param}" />
+        <set_value name="$bps" exact="0" />
+        <set_value name="$items" exact="0" />
+        <do_if value="typeof @$r.$bp == datatype.list">
+          <do_for_each name="$id" in="$r.$bp">
+            <do_if value="@ware.{$id} and not player.blueprints.{ware.{$id}}.any.exists">
+              <add_blueprints wares="[ware.{$id}]" />
+              <set_value name="$bps" operation="add" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="typeof @$r.$invw == datatype.list and typeof @$r.$inv == datatype.table">
+          <run_actions ref="Prog_Inventory" result="$now" />
+          <do_for_each name="$id" in="$now.$invw">
+            <do_if value="$r.$invw.indexof.{$id} == 0">
+              <remove_inventory entity="player.entity" ware="ware.{$id}" exact="$now.$inv.{'$' + $id}" />
+              <set_value name="$items" operation="add" />
+            </do_if>
+          </do_for_each>
+          <do_for_each name="$id" in="$r.$invw">
+            <do_if value="@ware.{$id}">
+              <set_value name="$want" exact="@$r.$inv.{'$' + $id}" />
+              <set_value name="$have" exact="player.entity.inventory.{ware.{$id}}.count" />
+              <do_if value="$want gt $have">
+                <add_inventory entity="player.entity" ware="ware.{$id}" exact="$want - $have" />
+                <set_value name="$items" operation="add" />
+              </do_if>
+              <do_elseif value="$want lt $have">
+                <remove_inventory entity="player.entity" ware="ware.{$id}" exact="$have - $want" />
+                <set_value name="$items" operation="add" />
+              </do_elseif>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <run_actions ref="Prog_Inventory" result="Globals.$invLast" />
+        <set_value name="Globals.$invSentAt" exact="player.age" />
+        <debug_text text="'[X4Online] join: progress kept by the host: %s blueprints and %s inventory wares put right'.[$bps, $items]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Joined" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$joining" exact="0" />
+        <set_value name="Globals.$acked" exact="false" />
+        <signal_cue_instantly cue="Send_In" param="event.param" />
+      </actions>
+    </cue>
+
+    <cue name="Send_In" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$l" exact="Globals.$last" />
+        <set_value name="Globals.$inBody" exact="'%s|%s|%s|%s'.[event.param, if $l then 1 else 0, if $l then $l.$ships else 0, if $l then $l.$stations else 0]" />
+        <raise_lua_event name="'X4Online.JoinIn'" param="Globals.$inBody" />
+        <debug_text text="'[X4Online] join: slot %s is in; Lua tells the host (%s)'.[event.param, Globals.$inBody]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Send_In_Again" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Ready" />
+        <check_value value="@Globals.$inBody and not @Globals.$acked" />
+      </conditions>
+      <actions>
+        <raise_lua_event name="'X4Online.JoinIn'" param="Globals.$inBody" />
+        <debug_text text="'[X4Online] join: Lua started again before the host answered; handed it %s again'.[Globals.$inBody]" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Acked" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Acked'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$acked" exact="true" />
+        <remove_value name="Globals.$inBody" />
+      </actions>
+    </cue>
+
+    <cue name="Watch_Home" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="1s" />
+      <actions>
+        <set_value name="$w" exact="event.param" />
+        <do_if value="not @$w.$ship.exists">
+          <debug_text text="'[X4Online] join: =ERROR= the home ship is gone %s s after the swap'.[$w.$n]" filter="general" />
+        </do_if>
+        <do_elseif value="$w.$ship.owner != faction.player and @$w.$fixes ge 5">
+          <debug_text text="'[X4Online] join: =ERROR= home ship %s is %s again after 5 repairs; giving up'.[$w.$ship.knownname, $w.$ship.owner.id]" filter="general" />
+        </do_elseif>
+        <do_elseif value="$w.$ship.owner != faction.player">
+          <set_value name="$pilot" exact="@$w.$ship.assignedaipilot" />
+          <debug_text text="'[X4Online] join: =ERROR= home ship %s is %s, not the player, %s s after the swap (true owner %s, occupied %s, pilot %s of %s, name %s); set back'.[$w.$ship.knownname, $w.$ship.owner.id, $w.$n, @$w.$ship.trueowner.id, player.occupiedship == $w.$ship, @$pilot.knownname, @$pilot.owner.id, $w.$ship.name]" filter="general" />
+          <set_owner object="$w.$ship" faction="faction.player" overridenpc="true" />
+          <signal_cue_instantly cue="Watch_Home.staticbase" param="table[ $ship = $w.$ship, $n = $w.$n + 1, $fixes = @$w.$fixes + 1 ]" />
+        </do_elseif>
+        <do_elseif value="$w.$n lt 60">
+          <signal_cue_instantly cue="Watch_Home.staticbase" param="table[ $ship = $w.$ship, $n = $w.$n + 1 ]" />
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="Player_Notice" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Player'" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param3" />
+        <set_value name="$name" exact="if $p.$name? and $p.$name != '' then $p.$name else 'A player'" />
+        <do_if value="$p.$what == 'joined'">
+          <set_value name="$text" exact="'%s joined the session.'.[$name]" />
+        </do_if>
+        <do_elseif value="$p.$why? and $p.$why != ''">
+          <set_value name="$text" exact="'%s left the session (%s).'.[$name, $p.$why]" />
+        </do_elseif>
+        <do_else>
+          <set_value name="$text" exact="'%s left the session.'.[$name]" />
+        </do_else>
+        <show_notification text="'X4 Online\n' + $text" priority="1" />
+        <write_to_logbook category="general" title="'X4 Online'" text="$text" />
+        <do_if value="not Globals.$notices?">
+          <set_value name="Globals.$notices" exact="[]" />
+        </do_if>
+        <append_to_list name="Globals.$notices" exact="table[ $slot = $p.$slot, $what = $p.$what, $text = $text ]" />
+        <debug_text text="'[X4Online] join: notice: ' + $text" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Gave_Up" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'GaveUp'" />
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param3" />
+        <do_if value="@Globals.$joining == $p.$slot">
+          <set_value name="Globals.$joining" exact="0" />
+        </do_if>
+        <set_value name="$name" exact="if $p.$name? and $p.$name != '' then $p.$name else 'A player'" />
+        <set_value name="$text" exact="'%s could not join (%s). The game goes on without them.'.[$name, $p.$why]" />
+        <show_notification text="'X4 Online\n' + $text" priority="1" />
+        <write_to_logbook category="general" title="'X4 Online'" text="$text" />
+        <do_if value="not Globals.$notices?">
+          <set_value name="Globals.$notices" exact="[]" />
+        </do_if>
+        <append_to_list name="Globals.$notices" exact="table[ $slot = $p.$slot, $what = 'gaveup', $text = $text ]" />
+        <debug_text text="'[X4Online] join: notice: ' + $text" filter="general" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Left" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Player'" />
+        <check_value value="event.param3.$what == 'left' and (md.X4Online.Globals.$role == 'joiner' or (md.X4Online.Globals.$role == 'none' and @Globals.$wasJoiner))" />
+        <check_value value="event.param3.$slot == (if md.X4Online_Authority.Globals.$host? then md.X4Online_Authority.Globals.$host else 1)" />
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Host_Lost" param="if event.param3.$why? and event.param3.$why != '' then event.param3.$why else 'the host left'" />
+      </actions>
+    </cue>
+
+    <cue name="Left_Save" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Join'" control="'Player'" />
+        <check_value value="event.param3.$what == 'left' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <delay exact="10s" />
+      <actions>
+        <do_if value="md.X4Online.Globals.$role == 'host' and not (@Globals.$joining gt 0)">
+          <set_value name="md.X4Online_Puppets.Globals.$holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <set_value name="player.entity.$x4o_holdUntil" exact="player.age + global.$X4O_Rate.$slotHold" />
+          <raise_lua_event name="'X4Online.SessionSave'" param="'left'" />
+          <set_value name="Globals.$leftSaved" exact="table[ $slot = @event.param3.$slot, $at = player.age ]" />
+          <debug_text text="'[X4Online] join: saved after slot %s left'.[@event.param3.$slot]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="App_Gone" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Disconnected" />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <delay exact="10s" />
+      <actions>
+        <do_if value="not md.X4Online.Globals.$connected and md.X4Online.Globals.$role == 'joiner'">
+          <signal_cue_instantly cue="Host_Lost" param="'the X4 Online app closed'" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Host_Lost" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+        <check_value value="not @Globals.$hostLost" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$hostLost" exact="table[ $why = event.param, $at = player.age ]" />
+        <set_value name="Globals.$wasJoiner" exact="false" />
+        <set_value name="md.X4Online.Globals.$role" exact="'none'" />
+        <raise_lua_event name="'X4Online.HostLost'" param="event.param" />
+        <set_value name="$text" exact="'The connection to the host is gone (%s). X4 closes in a few seconds; rejoin from the X4 Online app to play on.'.[event.param]" />
+        <show_notification text="'X4 Online\n' + $text" priority="1" />
+        <write_to_logbook category="general" title="'X4 Online'" text="$text" />
+        <do_if value="not Globals.$notices?">
+          <set_value name="Globals.$notices" exact="[]" />
+        </do_if>
+        <append_to_list name="Globals.$notices" exact="table[ $slot = 0, $what = 'hostlost', $text = $text ]" />
+        <debug_text text="'[X4Online] join: host lost: ' + $text" filter="general" />
+        <signal_cue_instantly cue="Host_Lost_Shown" param="event.param" />
+      </actions>
+    </cue>
+
+    <cue name="Host_Lost_Shown" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+    </cue>
+
+    <cue name="Host_Back" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Session" />
+        <check_value value="@Globals.$hostLost and md.X4Online.Globals.$role != 'none'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$hostLost" exact="null" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

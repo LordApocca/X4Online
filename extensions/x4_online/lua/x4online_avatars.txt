@@ -1,0 +1,24 @@
+if X4ONLINE_AVATARS_LOADED then return end
+X4ONLINE_AVATARS_LOADED = true
+
+local X = X4Online
+local A = { look = nil }
+X4OnlineAvatars = A
+
+local function npcLook(m)
+  if m:find("^character_player_") then return "character_npc_player_" .. m:sub(#"character_player_" + 1) end
+  if m:find("^character_") then return m end
+  return nil
+end
+A.npcLook = npcLook
+
+X.on("look", function(body)
+  local m = tostring(body or "")
+  local n = m:match("^[%w_]+$") and npcLook(m)
+  if n then
+    if m ~= A.look then DebugError("[X4Online] avatars: this player's look from the app: " .. m .. ", shown to the others as " .. n) end
+    A.look = m
+    AddUITriggeredEvent("X4Online_Avatars", "Look", n)
+  end
+end)
+DebugError("[X4Online] avatars: loaded")

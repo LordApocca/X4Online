@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/mdscript[1]/cues[1]/library[1]/cues[1]/cue[1]/actions[1]/do_if[2]/do_all[1]/do_if[3]/@value">$ScoredShipyardTable.keys.count and @md.X4Online.Globals.$role != 'joiner'</replace>
+  <add sel="/mdscript[1]/cues[1]/library[1]/cues[1]/cue[1]/actions[1]/do_if[2]/do_all[1]/do_if[3]" pos="after">
+    <do_if value="@md.X4Online.Globals.$role == 'joiner' and @$ShipToBuild.exists and $ShipToBuild.owner != faction.player">
+      <run_actions ref="md.X4Online_Kills.Removing">
+        <param name="o" value="$ShipToBuild" />
+      </run_actions>
+      <destroy_object object="$ShipToBuild" explosion="false" />
+    </do_if>
+  </add>
+</diff>

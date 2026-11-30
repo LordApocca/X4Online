@@ -1,0 +1,1506 @@
+if X4ONLINE_PUPPETS_LOADED then return end
+X4ONLINE_PUPPETS_LOADED = true
+
+local X, W = X4Online, X4OnlineWire
+local ffi = require("ffi")
+local C = ffi.C
+for _, d in ipairs({
+  "typedef uint64_t UniverseID;",
+  "typedef struct { float x; float y; float z; float yaw; float pitch; float roll; } UIPosRot;",
+  "UniverseID GetPlayerOccupiedShipID(void);",
+  "UniverseID GetPlayerShipID(void);",
+  "UniverseID GetPlayerContainerID(void);",
+  "UIPosRot GetObjectPositionInSector(UniverseID objectid);",
+  "double GetCurrentGameTime(void);",
+  "void SetComponentDescription(UniverseID componentid, const char* desc);",
+}) do
+  pcall(ffi.cdef, d)
+end
+
+local P = {
+  enabled = true,
+  rate = 0.1,
+  infoEvery = 5,
+  silence = 10,
+  own = {},
+  info = {},
+  seen = {},
+  sectorMacro = {},
+  seq = 0, nextSend = 0, nextInfo = 0, nextAsk = 0, added = 0,
+  sent = 0, received = 0, bad = 0,
+  infoSent = {}, infoFullEvery = 60, nextFull = 0, infoFull = 0, infoDelta = 0, infoAsked = 0,
+  copyEvery = 5,
+  descDone = {},
+}
+X4OnlinePuppets = P
+
+X.rates = X.rates or function(R)
+  local now = type(getElapsedTime) == "function" and getElapsedTime() or 0
+  if now < (R.__at or 0) then return end
+  R.__at = now + 1
+  local ok, t = pcall(function() return GetNPCBlackboard(X.playerEntity(), "$x4o_rates") end)
+  if not ok or type(t) ~= "table" then return end
+  for k in pairs(R) do
+    if k ~= "__at" then
+      local v = t["$" .. k]
+      if v == nil then v = t[k] end
+      if type(v) == "number" then R[k] = v end
+    end
+  end
+  return true
+end
+P.R = { puppetRate = 0.1, puppetInfoEvery = 5, puppetSilence = 10, puppetFarEvery = 5, puppetOtherEvery = 10,
+  turretEvery = 0.5, turretResend = 3, targetResend = 5, turretSweep = 30 }
+local function takeRates()
+  if not X.rates(P.R) then return end
+  P.rate, P.infoEvery, P.silence = P.R.puppetRate, P.R.puppetInfoEvery, P.R.puppetSilence
+  P.farEvery, P.otherEvery = P.R.puppetFarEvery, P.R.puppetOtherEvery
+end
+
+P.playerShipID = function() return C.GetPlayerOccupiedShipID() end
+P.aboardShipID = function() return C.GetPlayerShipID() end
+P.position = function(id) return C.GetObjectPositionInSector(id) end
+P.gameTime = function() return C.GetCurrentGameTime() end
+
+local function log(s) DebugError("[X4Online] puppets: " .. s) end
+local function inSession() return X.session.role ~= "none" and (X.session.slot or 0) > 0 end
+P.inView = false
+RegisterEvent("X4Online.InView", function() P.inView = true end)
+local function mayStream() return X.session.role == "host" or P.inView end
+
+local function data(id, ...)
+  local r = { pcall(GetComponentData, id, ...) }
+  if not r[1] then return nil end
+  return unpack(r, 2)
+end
+
+local function keyOf(id) return (tostring(id):gsub("U?LL$", "")) end
+
+P.towerSkips = 0
+local function isTower(macro)
+  if type(macro) ~= "string" or macro == "" then return false end
+  local ok, yes = pcall(GetMacroData, macro, "islasertower")
+  if ok and yes ~= nil then return yes == true or yes == 1 end
+  return macro:find("lasertower", 1, true) ~= nil
+end
+P.isTower = isTower
+
+local function track(gid, id)
+  local lua = ConvertStringToLuaID(tostring(id))
+  local macro = data(lua, "macro")
+  if isTower(macro) then
+    P.towerSkips = P.towerSkips + 1
+    if P.towerSkips <= 5 then log("not streamed: " .. tostring(macro) .. " " .. tostring(data(lua, "name")) .. " is a laser tower (the deployable layer keeps it)") end
+    return nil
+  end
+  local s = { gid = gid, id = id, key = keyOf(id), lua = lua, macro = macro, name = data(lua, "name") or "?" }
+  s.c, s.f = data(lua, "idcode"), data(lua, "owner")
+  if type(s.c) == "string" and type(s.macro) == "string" then s.k = X.keyOf(id, s.c, s.macro) end
+  AddUITriggeredEvent("X4Online_Puppets", "Tracked", { c = lua, g = gid, k = s.k or "" })
+  P.own[gid] = s
+  P.nextInfo = 0
+  local ok, p = pcall(P.position, id)
+  log(string.format("tracking gid %d: %s %s (yaw %.3f pitch %.3f roll %.3f as GetObjectPositionInSector gives them)",
+    gid, tostring(s.macro), tostring(s.name), ok and p.yaw or 0, ok and p.pitch or 0, ok and p.roll or 0))
+  return s
+end
+
+local function untrack(gid, why)
+  if not P.own[gid] then return end
+  P.own[gid] = nil
+  P.infoSent[gid] = nil
+  log("gid " .. gid .. " ended (" .. why .. ")")
+  AddUITriggeredEvent("X4Online_Puppets", "Untracked", { g = gid })
+  local w = "ended"
+  if why == "the sector is no longer shared" then w = "unshared" elseif why == "died" then w = "dead" end
+  if inSession() then X.netSendRecord("all", "pi", { gone = gid, why = w }) end
+end
+
+RegisterEvent("X4Online.Retrack", function()
+  local n = 0
+  for gid, s in pairs(P.own) do
+    AddUITriggeredEvent("X4Online_Puppets", "Tracked", { c = s.lua, g = gid, k = s.k or "" })
+    n = n + 1
+  end
+  log("announced " .. n .. " streamed ships to MD again")
+end)
+
+local function sample(s, gt)
+  local ok, p = pcall(P.position, s.id)
+  if not ok then return nil end
+  local sec = data(s.lua, "sectorid")
+  if not sec and GetContextByClass then
+    local okc, c = pcall(GetContextByClass, s.lua, "sector", false)
+    if okc and c and c ~= 0 then sec = c end
+  end
+  if not sec then return nil end
+  if GetContextByClass and (P.hwTrace or 0) < 12 then
+    local okh, hw = pcall(GetContextByClass, s.lua, "highway", false)
+    if okh and hw and hw ~= 0 then
+      P.hwTrace = (P.hwTrace or 0) + 1
+      log(string.format("highway trace %d: gid %d %s in highway %s, sector %s, sent %.0f %.0f %.0f", P.hwTrace, s.gid,
+        tostring(s.name), tostring(hw), tostring(sec), p.x, p.y, p.z))
+    end
+  end
+  local key = tostring(sec)
+  local sm = P.sectorMacro[key]
+  if not sm then
+    sm = data(sec, "macro")
+    if not sm then return nil end
+    P.sectorMacro[key] = sm
+  end
+  local hull, shield = data(s.lua, "hullpercent", "shieldpercent")
+  local docked = data(s.lua, "isdocked")
+  local r = { gid = s.gid, x = p.x, y = p.y, z = p.z, yaw = math.deg(p.yaw), pitch = math.deg(p.pitch), roll = math.deg(p.roll), vx = 0, vy = 0, vz = 0,
+    hull = tonumber(hull) or 100, shield = tonumber(shield) or 0,
+    flags = ((docked and docked ~= 0) and W.FLAG.docked or 0) + (s.key == P.aboard and W.FLAG.player or 0) }
+  local l = s.last
+  if l and l.sector == sm then
+    if gt > l.t then
+      local dt = gt - l.t
+      r.vx, r.vy, r.vz = (p.x - l.x) / dt, (p.y - l.y) / dt, (p.z - l.z) / dt
+    else
+      r.vx, r.vy, r.vz = l.vx, l.vy, l.vz
+    end
+  end
+  if docked and docked ~= 0 and s.landed == false and GetContextByClass then
+    local okst, st = pcall(GetContextByClass, s.lua, "station", false)
+    if not (okst and st and st ~= 0) then s.landed = true end
+  end
+  if docked and docked ~= 0 then
+    if s.landed == nil then s.landed = true end
+    if s.atStation == nil and GetContextByClass then
+      local oks, st = pcall(GetContextByClass, s.lua, "station", false)
+      s.atStation = (oks and st and st ~= 0) and true or false
+    end
+    local v2 = r.vx * r.vx + r.vy * r.vy + r.vz * r.vz
+    if s.launching then
+      r.flags = r.flags - W.FLAG.docked
+    elseif not s.landed then
+      s.dockT = s.dockT or gt
+      if v2 <= 4 or v2 > 2250000 or gt - s.dockT > 45 then s.landed = true else r.flags = r.flags - W.FLAG.docked end
+    elseif s.atStation and v2 > 4 and v2 <= 2250000 then
+      s.moveT = s.moveT or gt
+      if gt - s.moveT >= 0.3 then
+        s.launching = true
+        r.flags = r.flags - W.FLAG.docked
+      end
+    else
+      s.moveT = nil
+    end
+  else
+    s.landed, s.dockT, s.moveT, s.launching, s.atStation = false, nil, nil, nil, nil
+  end
+  s.last = { x = p.x, y = p.y, z = p.z, t = gt, sector = sm, vx = r.vx, vy = r.vy, vz = r.vz }
+  return sm, r
+end
+
+local function byKey(key)
+  for g, s in pairs(P.own) do
+    if s.key == key then return g, s end
+  end
+end
+
+local function newGid()
+  if P.added == 0 then
+    local ok, v = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_gids")
+    if ok and tonumber(v) then P.added = tonumber(v) end
+  end
+  P.added = P.added + 1
+  pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_gids", P.added)
+  if P.added < 1000 then return X.session.slot * 1000 + P.added end
+  return X.session.slot * 1000000 + P.added
+end
+
+local function gidSlot(g)
+  g = tonumber(g)
+  if not g then return nil end
+  if g >= 1000000 then return math.floor(g / 1000000) end
+  return math.floor(g / 1000)
+end
+P.gidSlot = gidSlot
+local function notTheirs(g, from)
+  if gidSlot(g) == from then return false end
+  P.notTheirs = (P.notTheirs or 0) + 1
+  if P.notTheirs <= 5 then log("slot " .. tostring(from) .. " sent a record for gid " .. tostring(g) .. ", which isn't theirs: dropped") end
+  return true
+end
+
+P.others = {}
+P.fast = { by = {}, at = 0, hz = 30, keep = 12, sent = 0 }
+P.nearRange, P.bigRange, P.farEvery, P.otherEvery, P.tick = 25000, 40000, 5, 10, 0
+local function every(s, sm, r)
+  if not s.npc and not s.relay then return 1 end
+  if GetContextByClass then
+    local okh, hw = pcall(GetContextByClass, s.lua, "highway", false)
+    if okh and hw and hw ~= 0 then return 1 end
+  end
+  local best
+  for _, o in pairs(P.others) do
+    if o.sec == sm and (P.now or 0) - o.t < 10 then
+      local d = math.sqrt((o.x - r.x) ^ 2 + (o.y - r.y) ^ 2 + (o.z - r.z) ^ 2)
+      if not best or d < best then best = d end
+    end
+  end
+  if not best then return P.otherEvery end
+  local m = type(s.macro) == "string" and s.macro or ""
+  local range = (m:find("_l_", 1, true) or m:find("_xl_", 1, true)) and P.bigRange or P.nearRange
+  return best <= range and 1 or P.farEvery
+end
+
+local function keepPresence()
+  local k = P.lastOwn
+  local g = k and byKey(k)
+  local okv, valid = false, false
+  if g then okv, valid = pcall(IsValidComponent, ConvertStringToLuaID(k)) end
+  P.aboard = (g and okv and valid) and k or nil
+end
+local function follow()
+  local okp, pid = pcall(P.playerShipID)
+  if not okp or pid == nil or pid == 0 then okp, pid = pcall(P.aboardShipID) end
+  if not okp or pid == nil or pid == 0 then
+    keepPresence()
+    return
+  end
+  local key = keyOf(pid)
+  if P.aboard == key and byKey(key) then return end
+  local lua = ConvertStringToLuaID(key)
+  local okv, valid = pcall(IsValidComponent, lua)
+  if okv and not valid then return end
+  local g, s = byKey(key)
+  if s and s.relay then
+    keepPresence()
+    return
+  end
+  if not s then
+    local macro = data(lua, "macro")
+    local suit = type(macro) == "string" and macro:find("spacesuit", 1, true) ~= nil
+    if not suit and data(lua, "isplayerowned") == false then
+      keepPresence()
+      return
+    end
+    if isTower(macro) then
+      keepPresence()
+      return
+    end
+    g = (not suit and not P.own[X.session.slot * 1000]) and X.session.slot * 1000 or newGid()
+    s = track(g, pid)
+    s.player, s.suit = true, suit
+  elseif s.npc then
+    s.npc, s.player = nil, true
+  end
+  for og, o in pairs(P.own) do
+    if o.suit and og ~= g then untrack(og, "the player left the spacesuit") end
+  end
+  P.aboard = key
+  if not (s and s.suit) then P.lastOwn = key end
+end
+
+local function announce(full, to)
+  local list = W.array()
+  for g, s in pairs(P.own) do
+    if s.k then s.k = X.keyOf(s.id, s.c, s.macro) end
+    if not s.npc and not s.relay then
+      local ok, nm = pcall(GetComponentData, s.lua, "name")
+      if ok and nm and nm ~= "" then s.name = nm end
+    end
+    local okd, ds = pcall(GetComponentData, s.lua, "description")
+    local e = { g = g, m = s.macro, n = s.name, k = s.k, c = s.c, f = s.f, ds = (okd and type(ds) == "string") and ds or "" }
+    local sig = table.concat({ tostring(e.m), tostring(e.n), tostring(e.k), tostring(e.c), tostring(e.f), e.ds }, "\1")
+    if full or P.infoSent[g] ~= sig then
+      list[#list + 1] = e
+      if not to then P.infoSent[g] = sig end
+    end
+  end
+  if #list == 0 then return end
+  if full then P.infoFull = P.infoFull + 1 else P.infoDelta = P.infoDelta + 1 end
+  X.netSendRecord(to or "all", "pi", { ships = list, full = full and 1 or nil })
+end
+
+P.descAt = 0
+local function applyDescs()
+  local now = P.now or 0
+  if now < P.descAt then return end
+  P.descAt = now + P.infoEvery
+  local okB, map = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupid")
+  if not okB or type(map) ~= "table" then return end
+  for g, info in pairs(P.info) do
+    local pup = info.ds and map[tostring(g)]
+    if pup and (info.ds ~= "" or P.descDone[g]) then
+      local done = tostring(pup) .. "|" .. info.ds
+      if P.descDone[g] ~= done then
+        P.descDone[g] = done
+        local id = ConvertStringTo64Bit(tostring(pup))
+        local okd, have = pcall(GetComponentData, id, "description")
+        if okd and (have or "") ~= info.ds then
+          local okS, err = pcall(function() C.SetComponentDescription(id, info.ds) end)
+          P.descSet = (P.descSet or 0) + 1
+          if P.descSet <= 10 then
+            local _, nowDs = pcall(GetComponentData, id, "description")
+            log(string.format("gid %s: description set (%s%s), now %s", tostring(g), okS and "ok" or "failed: ", okS and "" or tostring(err), tostring(nowDs):sub(1, 40)))
+          end
+        end
+      end
+    end
+  end
+end
+
+X.onFrame(function(t)
+  P.now = t
+  takeRates()
+  for g, at in pairs(P.seen) do
+    if t - at > P.silence then
+      P.seen[g] = nil
+      AddUITriggeredEvent("X4Online_Puppets", "PuppetGone", { g = tostring(g), why = "silent" })
+    end
+  end
+  if P.enabled and inSession() and next(P.fast.by) and t - P.fast.at >= 1 / P.fast.hz and t < P.nextSend then
+    P.fast.at = t
+    local okf, gtf = pcall(P.gameTime)
+    if not okf then gtf = t end
+    local bySec, grps = {}, {}
+    for slot, e in pairs(P.fast.by) do
+      if t - e.t > P.fast.keep then
+        P.fast.by[slot] = nil
+      else
+        for g, s in pairs(P.own) do
+          if s.k == e.k then
+            local sm, r = sample(s, gtf)
+            if sm then
+              local grp = bySec[sm]
+              if not grp then grp = { sector = sm, ships = {} }; bySec[sm] = grp; grps[#grps + 1] = grp end
+              grp.ships[#grp.ships + 1] = r
+            end
+            break
+          end
+        end
+      end
+    end
+    if #grps > 0 then
+      P.seq = P.seq + 1
+      if X.netSend("all", "st", W.packState(P.seq, gtf, grps)) then
+        P.fast.sent = P.fast.sent + 1
+        P.fast.since = P.fast.since or t
+      end
+    end
+  end
+  if not P.enabled or not inSession() or t < P.nextSend then return end
+  P.nextSend = t + P.rate
+
+  if mayStream() then follow() end
+  P.tick = P.tick + 1
+
+  local okt, gt = pcall(P.gameTime)
+  if not okt then gt = t end
+  if t >= (P.parkedAt or 0) then
+    P.parkedAt, P.parkedOwn = t + 1, {}
+    local okP, lst = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_parkedOwn")
+    if okP and type(lst) == "table" then
+      for _, v in ipairs(lst) do P.parkedOwn[tostring(ConvertStringTo64Bit(tostring(v)))] = true end
+    end
+  end
+  local groups, bySector = {}, {}
+  for g, s in pairs(P.own) do
+    local okv, valid = pcall(IsValidComponent, s.lua)
+    if okv and not valid then
+      untrack(g, "destroyed or removed")
+    elseif s.player and not s.suit and data(s.lua, "isplayerowned") == false then
+      untrack(g, "no longer this player's")
+    elseif P.parkedOwn[tostring(ConvertStringTo64Bit(tostring(s.lua)))] then
+      P.parkedSkips = (P.parkedSkips or 0) + 1
+    elseif not s.npc or (P.tick + g) % (s.every or 1) == 0 then
+      local sm, r = sample(s, gt)
+      if sm then s.every = every(s, sm, r) end
+      if sm then
+        s.inHw = nil
+      elseif not s.inHw and inSession() then
+        s.inHw = true
+        P.hwOut = (P.hwOut or 0) + 1
+        X.netSendRecord("all", "pi", { hw = g })
+      end
+      if sm then
+        local grp = bySector[sm]
+        if not grp then
+          grp = { sector = sm, ships = {} }
+          bySector[sm] = grp
+          groups[#groups + 1] = grp
+        end
+        grp.ships[#grp.ships + 1] = r
+      end
+    end
+  end
+  if #groups > 0 then
+    P.seq = P.seq + 1
+    if X.netSend("all", "st", W.packState(P.seq, gt, groups)) then P.sent = P.sent + 1 end
+  end
+  if t >= P.nextInfo then
+    P.nextInfo = t + P.infoEvery
+    local full = t >= P.nextFull
+    if full then P.nextFull = t + P.infoFullEvery end
+    announce(full)
+  end
+  if P.askedBy then
+    for slot in pairs(P.askedBy) do announce(true, slot) end
+    P.askedBy = nil
+  end
+  applyDescs()
+end)
+
+X.onNet("pi", function(v, from)
+  if type(v) ~= "table" then return end
+  if v.ask then
+    P.askedBy = P.askedBy or {}
+    P.askedBy[from] = true
+    P.infoAsked = P.infoAsked + 1
+    return
+  end
+  if v.gone then
+    if notTheirs(v.gone, from) then return end
+    P.info[v.gone], P.seen[v.gone], P.last[v.gone], P.mute[v.gone], P.muteAt[v.gone] = nil, nil, nil, nil, nil
+    P.descDone[v.gone] = nil
+    local why = "ended"
+    if v.why == "unshared" or v.why == "dead" then why = v.why end
+    AddUITriggeredEvent("X4Online_Puppets", "PuppetGone", { g = tostring(v.gone), why = why })
+    return
+  end
+  if v.hw then
+    if notTheirs(v.hw, from) then return end
+    P.seen[v.hw], P.last[v.hw] = nil, nil
+    P.hwIn = (P.hwIn or 0) + 1
+    log("gid " .. tostring(v.hw) .. " went into a superhighway: its puppet holds until it comes out")
+    AddUITriggeredEvent("X4Online_Puppets", "PuppetHighway", { g = tostring(v.hw) })
+    return
+  end
+  if type(v.ships) == "table" then
+    local okB, map = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupid")
+    if not okB or type(map) ~= "table" then map = {} end
+    local nDs, nPup, nKeys, aKey = 0, 0, 0, nil
+    for k in pairs(map) do nKeys = nKeys + 1; aKey = aKey or k end
+    for _, e in ipairs(v.ships) do
+      if type(e) == "table" and type(e.ds) == "string" then
+        nDs = nDs + 1
+        if map[tostring(e.g)] then nPup = nPup + 1 end
+      end
+    end
+    if (P.now or 0) >= (P.descDiagAt or 0) and (P.descDiags or 0) < 5 then
+      P.descDiagAt, P.descDiags = (P.now or 0) + 30, (P.descDiags or 0) + 1
+      log(string.format("descriptions from slot %s: %d ships, %d with a description, %d of them with a puppet here; the puppet map has %d (one key %s, its type %s); a gid here %s",
+        tostring(from), #v.ships, nDs, nPup, nKeys, tostring(aKey), type(aKey), tostring(v.ships[1] and v.ships[1].g)))
+    end
+    for _, e in ipairs(v.ships) do
+      if type(e) == "table" and e.g and e.m and not notTheirs(e.g, from) then
+        local was = P.info[e.g]
+        P.info[e.g] = { m = e.m, n = e.n or "?", s = from, k = e.k or "", c = e.c or "", f = e.f or "",
+          ds = type(e.ds) == "string" and e.ds or "" }
+        if P.info[e.g].ds ~= (was and was.ds or "") then P.descAt = 0 end
+        if was and was.f ~= (e.f or "") then P.mute[e.g] = nil end
+        if was and (e.k or "") ~= "" and was.k ~= e.k then
+          AddUITriggeredEvent("X4Online_Puppets", "Rekey", { g = e.g, k = e.k, was = was.k or "" })
+        end
+      end
+    end
+  end
+end)
+
+P.clock = {}
+local CLOCK_WINDOW = 5
+local CLOCK_SLEW = 0.05
+local function realNow() return type(getElapsedTime) == "function" and getElapsedTime() or 0 end
+local function clockSample(from, ts)
+  if not ts or ts <= 0 then return end
+  local s = (P.gameTime() or 0) - ts
+  local now = realNow()
+  local c = P.clock[from]
+  if not c then
+    P.clock[from] = { est = s, jit = 0, n = 1, jumps = 0, wmin = s, pmin = s, wstart = now, seen = now }
+    return
+  end
+  c.n = c.n + 1
+  c.seen = now
+  if now - c.wstart >= CLOCK_WINDOW then
+    c.pmin, c.wmin, c.wstart = c.wmin, s, now
+  elseif s < c.wmin then
+    c.wmin = s
+  end
+  local est = math.min(c.wmin, c.pmin)
+  if math.abs(est - c.est) > 1 then
+    c.jumps = c.jumps + 1
+    c.jit = 0
+    c.est = est
+  else
+    local lim = CLOCK_SLEW * math.max(0, math.min(now - (c.slewAt or now), 1))
+    if est > c.est + lim then c.est = c.est + lim elseif est < c.est - lim then c.est = c.est - lim else c.est = est end
+  end
+  c.slewAt = now
+  c.jit = c.jit * 0.95 + (s - c.est) * 0.05
+end
+function X.clockOffset(slot)
+  local c = P.clock[slot]
+  return c and c.est or nil
+end
+
+local function toMD(r, grp, info, from)
+  AddUITriggeredEvent("X4Online_Puppets", "Puppet", {
+    g = tostring(r.gid), s = from, m = info.m, n = info.n, k = info.k, c = info.c, f = info.f, sec = grp.sector,
+    x = r.x, y = r.y, z = r.z, vx = r.vx, vy = r.vy, vz = r.vz, hull = r.hull, shield = r.shield,
+    yaw = r.yaw, pitch = r.pitch, roll = r.roll,
+    docked = (r.flags % 8 >= 4) and 1 or 0, dead = (r.flags % 32 >= 16) and 1 or 0, pl = (r.flags >= 32) and 1 or 0,
+  })
+end
+
+X.onNet("st", function(body, from)
+  local seq, ts, groups = W.unpackState(body)
+  if not seq then
+    P.bad = P.bad + 1
+    return
+  end
+  clockSample(from, ts)
+  P.received = P.received + 1
+  local unknown = false
+  for _, grp in ipairs(groups) do
+    for _, r in ipairs(grp.ships) do
+      local info = not notTheirs(r.gid, from) and P.info[r.gid] or nil
+      local muted = info and P.mute[r.gid]
+      if muted then
+        P.muted = (P.muted or 0) + 1
+        local now = P.now or 0
+        if now >= (P.muteAt[r.gid] or 0) then
+          P.muteAt[r.gid] = now + P.copyEvery
+          P.mutePassed = (P.mutePassed or 0) + 1
+          toMD(r, grp, info, from)
+        end
+      end
+      if info then
+        if not muted then P.seen[r.gid] = P.now or 0 end
+        local prev = P.last[r.gid]
+        local now = P.now or 0
+        local gap = prev and (now - prev.t) or 1
+        local near = prev and prev.near or false
+        if gap <= 0.35 then near = true elseif gap > 0.7 then near = false end
+        local hist = {}
+        local dxp, dyp, dzp = prev and (r.x - prev.x) or 0, prev and (r.y - prev.y) or 0, prev and (r.z - prev.z) or 0
+        if prev and (prev.sec ~= grp.sector or dxp * dxp + dyp * dyp + dzp * dzp > 1e8) then prev = nil end
+        if prev then
+          hist[1] = prev
+          for i, h in ipairs(prev.hist or {}) do if i <= 3 then hist[i + 1] = h end end
+          prev.hist = nil
+        end
+        P.last[r.gid] = { sec = grp.sector, x = r.x, y = r.y, z = r.z, vx = r.vx, vy = r.vy, vz = r.vz, yaw = r.yaw,
+          pitch = r.pitch, roll = r.roll, t = now, still = (r.flags % 8 >= 4) or (r.flags % 32 >= 16),
+          docked = (r.flags % 8 >= 4) and not (r.flags % 32 >= 16),
+          ts = ts, from = from, near = near, hist = hist }
+        local h1, h2 = hist[1], hist[2]
+        if h1 and h2 and ts and h1.ts and h2.ts and ts > h1.ts and h1.ts > h2.ts then
+          local d2, d1 = ts - h1.ts, h1.ts - h2.ts
+          local ax = (r.x - h1.x) / d2 - (h1.x - h2.x) / d1
+          local ay = (r.y - h1.y) / d2 - (h1.y - h2.y) / d1
+          local az = (r.z - h1.z) / d2 - (h1.z - h2.z) / d1
+          P.last[r.gid].acc = math.sqrt(ax * ax + ay * ay + az * az) / ((ts - h2.ts) / 2)
+        end
+        if r.flags >= 32 then P.others[from] = { sec = grp.sector, x = r.x, y = r.y, z = r.z, t = P.now or 0 } end
+        if not muted then toMD(r, grp, info, from) end
+      elseif gidSlot(r.gid) == from then
+        unknown = true
+      end
+    end
+  end
+  if unknown and (P.now or 0) >= P.nextAsk then
+    P.nextAsk = (P.now or 0) + 1
+    X.netSendRecord(from, "pi", { ask = 1 })
+  end
+end)
+
+P.last = {}
+P.direct = { enabled = true, range = 40000, farFrames = 10, ahead = { near = 0.7, far = 2.0 }, blend = 0.5, snap = 2000,
+  follow = { on = true, omega = 8, omegaFar = 3, rot = 12, max = 300, s = {} },
+  interp = { on = false, delay = 0.2, maxGap = 0.6 }, interpN = 0, extrapN = 0,
+  smooth = { n = 0, hit = 0, hitP = 0, sum = 0, sumP = 0, hitchAcc = 400, last = {} },
+  placed = 0, frames = 0, errSum = 0, errN = 0, errMax = 0, lastErr = {}, blends = 0, snaps = 0, off = {},
+  lastSet = {}, outside = 30, outsideMoves = {},
+  pushPause = 0.5 }
+local secCache = {}
+local function sectorOf(lua)
+  local okv, valid = pcall(IsValidComponent, lua)
+  if not (okv and valid) then return nil end
+  local sec = GetComponentData(lua, "sectorid")
+  if not sec then return nil end
+  local k = tostring(sec)
+  local mac = secCache[k]
+  if not mac then mac = tostring(GetComponentData(sec, "macro") or ""); secCache[k] = mac end
+  return sec, mac
+end
+local function lerpAngle(a, b, u)
+  local d = ((b - a + 180) % 360) - 180
+  return a + d * u
+ end
+local function accel(s, key, x, y, z, t)
+  local h = s[key]
+  local acc
+  if h and h.t1 and h.t2 and t > h.t2 and h.t2 > h.t1 then
+    local v2x, v2y, v2z = (x - h.x2) / (t - h.t2), (y - h.y2) / (t - h.t2), (z - h.z2) / (t - h.t2)
+    local v1x, v1y, v1z = (h.x2 - h.x1) / (h.t2 - h.t1), (h.y2 - h.y1) / (h.t2 - h.t1), (h.z2 - h.z1) / (h.t2 - h.t1)
+    local ax, ay, az = v2x - v1x, v2y - v1y, v2z - v1z
+    acc = math.sqrt(ax * ax + ay * ay + az * az) / ((t - h.t1) / 2)
+  end
+  h = h or {}
+  h.x1, h.y1, h.z1, h.t1 = h.x2, h.y2, h.z2, h.t2
+  h.x2, h.y2, h.z2, h.t2 = x, y, z, t
+  s[key] = h
+  return acc
+end
+X.onFrame(function(t)
+  local D = P.direct
+  if not (D.enabled and X.canPlace and X.canPlace() and inSession()) then return end
+  local okH, holdUntil = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_holdUntil")
+  if okH and tonumber(holdUntil) and P.gameTime and (P.gameTime() or 0) < tonumber(holdUntil) then
+    D.held = (D.held or 0) + 1
+    if D.held % 30 == 1 then pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_placingAt", P.gameTime()) end
+    D.wasHeld = true
+    return
+  end
+  local okB, map = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupid")
+  if not okB or type(map) ~= "table" then return end
+  if t >= (D.cpAt or 0) then
+    D.cpAt = t + 1
+    local okC, cp = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_cpid")
+    D.cp = (okC and type(cp) == "table" and next(cp) ~= nil) and cp or nil
+  end
+  if D.cp then
+    local all = {}
+    for k, v in pairs(map) do all[k] = v end
+    for k, v in pairs(D.cp) do if all[k] == nil then all[k] = v; D.cpN = (D.cpN or 0) + 1 end end
+    map = all
+  end
+  local seat = P.playerShipID()
+  local me = seat
+  if not me or me == 0 then me = C.GetPlayerShipID() end
+  if not me or me == 0 then me = C.GetPlayerContainerID() end
+  if not me or me == 0 then return end
+  local meLua = ConvertStringTo64Bit(tostring(me))
+  local seatLua = (seat and seat ~= 0) and tostring(ConvertStringTo64Bit(tostring(seat))) or nil
+  local mySec = GetComponentData(meLua, "sectorid")
+  if not mySec then return end
+  local mp = P.position(me)
+  D.frames = D.frames + 1
+  D.prevT, D.lastT = D.lastT, t
+  if D.prevT and t - D.prevT > 0.1 then D.spikes = (D.spikes or 0) + 1 end
+  if D.frames % 30 == 1 or D.wasHeld then
+    pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_placingAt", P.gameTime())
+    D.wasHeld = nil
+  end
+  for k, ship in pairs(map) do
+    local g = tonumber((tostring(k):gsub("^%$", "")))
+    local r = g and P.last[g]
+    local ahead = r and (r.near and D.ahead.near or D.ahead.far)
+    local isCp = D.cp and g and D.cp[k] == ship
+    if isCp and t >= ((D.cpLogAt or {})[g] or 0) then
+      D.cpLogAt = D.cpLogAt or {}
+      D.cpLogAt[g] = t + 5
+      local why = (not r) and "no record" or r.still and "docked or dead" or (t - r.t > ahead) and string.format("record %.1f s old", t - r.t) or "due"
+      local okN, nm = pcall(GetComponentData, ConvertStringTo64Bit(tostring(ship)), "name")
+      DebugError(string.format("[X4Online] puppets: shown copy gid %s (%s): %s, record sector %s; last placement: %s", tostring(g), tostring(okN and nm or "?"), why, tostring(r and r.sec), tostring((D.cpDiag or {})[g] or "none")))
+    end
+    local place = r and not r.still
+    if r and r.docked and not place then
+      local okd, dk = pcall(GetComponentData, ConvertStringTo64Bit(tostring(ship)), "isdocked")
+      place = okd and not (dk and dk ~= 0)
+    end
+    if place and t - r.t <= ahead and P.gameTime then
+      local lua = ConvertStringTo64Bit(tostring(ship))
+      local sec, mac = sectorOf(lua)
+      if isCp and not (sec and tostring(sec) == tostring(mySec) and mac == r.sec) then
+        D.cpDiag = D.cpDiag or {}
+        D.cpDiag[g] = string.format("skipped: the copy in %s (%s), the player in %s, the record in %s", tostring(sec), tostring(mac), tostring(mySec), tostring(r.sec))
+      end
+      if sec and tostring(sec) == tostring(mySec) and mac == r.sec then
+        local id = ConvertStringTo64Bit(tostring(ship))
+        if tostring(id) == seatLua then
+          D.mine = (D.mine or 0) + 1
+          if isCp then D.cpDiag = D.cpDiag or {}; D.cpDiag[g] = "skipped: the player's seat" end
+          goto nextPuppet
+        end
+        local c = r.from and P.clock[r.from]
+        local age = (c and r.ts) and ((P.gameTime() - c.est) - r.ts) or (t - r.t)
+        local dt = math.min(math.max(age, 0), ahead)
+        local pvx, pvy, pvz = r.vx, r.vy, r.vz
+        local x, y, z = r.x + pvx * dt, r.y + pvy * dt, r.z + pvz * dt
+        local dx, dy, dz = x - mp.x, y - mp.y, z - mp.z
+        local inRange = dx * dx + dy * dy + dz * dz <= D.range * D.range
+        local px, py, pz = x, y, z
+        local yaw, pitch, roll = r.yaw, r.pitch, r.roll
+        local I = D.interp
+        if inRange and I.on and r.near and c and r.ts then
+          local rt = (P.gameTime() - c.est) - I.delay
+          local list = { r }
+          for _, h in ipairs(r.hist or {}) do list[#list + 1] = h end
+          local a, b, nb, oa
+          if rt <= r.ts then
+            for k = 1, #list - 1 do
+              if list[k + 1].ts and list[k + 1].ts <= rt then
+                b, a, nb, oa = list[k], list[k + 1], list[k - 1], list[k + 2]
+                break
+              end
+            end
+          end
+          if a and a.ts and b.ts and a.sec == b.sec and b.sec == r.sec and b.ts > a.ts and b.ts - a.ts <= I.maxGap then
+            local h = b.ts - a.ts
+            local u = (rt - a.ts) / h
+            local u2, u3 = u * u, u * u * u
+            local h00, h10, h01, h11 = 2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2
+            local function tan(p, q, pa, qa)
+              if pa and qa and pa.sec == r.sec and qa.sec == r.sec and qa.ts and pa.ts and qa.ts > pa.ts then
+                return (qa.x - pa.x) / (qa.ts - pa.ts), (qa.y - pa.y) / (qa.ts - pa.ts), (qa.z - pa.z) / (qa.ts - pa.ts)
+              end
+              return (q.x - p.x) / h, (q.y - p.y) / h, (q.z - p.z) / h
+            end
+            local max, may, maz = tan(a, b, oa, b)
+            local mbx, mby, mbz = tan(a, b, a, nb)
+            x = h00 * a.x + h10 * h * max + h01 * b.x + h11 * h * mbx
+            y = h00 * a.y + h10 * h * may + h01 * b.y + h11 * h * mby
+            z = h00 * a.z + h10 * h * maz + h01 * b.z + h11 * h * mbz            yaw, pitch, roll = lerpAngle(a.yaw, b.yaw, u), lerpAngle(a.pitch, b.pitch, u), lerpAngle(a.roll, b.roll, u)
+            D.interpN = D.interpN + 1
+          else
+            local d2 = math.min(math.max(rt - r.ts, -I.delay), ahead)
+            x, y, z = r.x + r.vx * d2, r.y + r.vy * d2, r.z + r.vz * d2
+            D.extrapN = D.extrapN + 1
+          end
+        end        local o = D.off[g]
+        if o and o.id ~= tostring(id) then o = nil; D.off[g] = nil end
+        if inRange or (D.frames + g) % D.farFrames == 0 or not o or o.r ~= r then
+          local pp = P.position(id)
+          local ex, ey, ez = pp.x - x, pp.y - y, pp.z - z
+          local err = math.sqrt(ex * ex + ey * ey + ez * ez)
+          local ls = D.lastSet[g]
+          if ls and ls.id == tostring(id) and D.prevT and ls.t == D.prevT and t - D.prevT <= 0.1 then
+            local dev = math.sqrt((pp.x - ls.x) ^ 2 + (pp.y - ls.y) ^ 2 + (pp.z - ls.z) ^ 2)
+            local own = math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz) * (t - D.prevT)
+            D.outsideN = (D.outsideN or 0) + 1
+            if dev > D.outside + own then
+              local kind = isCp and "copy" or "puppet"
+              D.outsideMoves[kind] = (D.outsideMoves[kind] or 0) + 1
+              if dev > (D.outsideMax or 0) then D.outsideMax = dev end
+              D.outsideLogged = (D.outsideLogged or 0) + 1
+              if D.outsideLogged <= 10 then
+                DebugError(string.format("[X4Online] puppets: outside move %d: gid %s (%s, a %s) %.0f m from where it was put last frame (frame %.3f s, record age %.2f s)",
+                  D.outsideLogged, tostring(g), tostring(GetComponentData(lua, "name")), kind, dev, t - D.prevT, t - r.t))
+              end
+              if dev > 500 then
+                D.bigMoves = (D.bigMoves or 0) + 1
+                D.pushHid = D.pushHid or {}
+                if kind == "puppet" then
+                  local ph = D.pushHid[g]
+                  if not ph or ph.id ~= tostring(id) then
+                    ph = { id = tostring(id), at = t, t = t }
+                    D.pushHid[g] = ph
+                    D.pushEpisodes = (D.pushEpisodes or 0) + 1
+                    pcall(AddUITriggeredEvent, "X4Online_Puppets", "Pushed", { g = tostring(g), d = math.floor(dev) })
+                  end
+                  ph.t = t
+                  if not ph.hid then D.pushShown = (D.pushShown or 0) + 1 end
+                end
+                if D.bigMoves <= 60 then
+                  local okA, pa = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_placingAt")
+                  local okd, dk, ord, cls = pcall(GetComponentData, lua, "isdocked", "isplayerowned", "macro")
+                  DebugError(string.format("[X4Online] puppets: big outside move %d: gid %s (%s, a %s, %s) %.0f m in one frame, put at %.0f,%.0f,%.0f, found at %.0f,%.0f,%.0f (record %.0f,%.0f,%.0f, age %.2f s, docked flag %s, docked %s), placing mark %.1f s ago, held %s",
+                    D.bigMoves, tostring(g), tostring(GetComponentData(lua, "name")), kind, tostring(okd and cls or "?"), dev,
+                    ls.x, ls.y, ls.z, pp.x, pp.y, pp.z, r.x or 0, r.y or 0, r.z or 0, t - r.t, tostring(r.docked), tostring(okd and dk),
+                    okA and tonumber(pa) and (P.gameTime() - tonumber(pa)) or -1, tostring(D.held or 0)))
+                end
+              end
+            end
+          end
+          local ph = D.pushHid and D.pushHid[g]
+          if ph and (ph.id ~= tostring(id) or t - ph.t > D.pushPause) then
+            D.pushHid[g] = nil
+            if ph.id == tostring(id) then
+              pcall(AddUITriggeredEvent, "X4Online_Puppets", "Unpushed", { g = tostring(g), s = math.floor((t - ph.at) * 10) / 10 })
+            end
+          end
+          local first = not o
+          local snapD = math.max(D.snap, math.sqrt(pvx * pvx + pvy * pvy + pvz * pvz))
+          local snapped = o ~= nil and o.r ~= r and err > snapD
+          local jumped = o ~= nil and o.r == r and err > snapD and inRange and ls ~= nil and ls.id == tostring(id) and D.prevT ~= nil and ls.t == D.prevT
+          if o ~= nil and o.r == r and err > snapD and not inRange then D.farJumps = (D.farJumps or 0) + 1 end
+          if jumped then
+            D.jumps = (D.jumps or 0) + 1
+            if D.jumps <= 10 then
+              local okA, pa = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_placingAt")
+              DebugError(string.format("[X4Online] puppets: jump %d: gid %s (%s) %.0f m from where it was put, %.0f m from the player, %s, record age %.2f s, frame gap %.2f s, held %s, placing mark %.1f s ago",
+                D.jumps, tostring(g), tostring(GetComponentData(lua, "name")), err, math.sqrt(dx * dx + dy * dy + dz * dz),
+                inRange and "in range" or "far", age, t - (D.prevT or t), tostring(D.held or 0), okA and tonumber(pa) and (P.gameTime() - tonumber(pa)) or -1))
+            end
+          end
+          if not o or o.r ~= r then
+            if o and err <= snapD then
+              o = { r = r, x = ex, y = ey, z = ez, t0 = t, id = tostring(id) }
+              D.blends = D.blends + 1
+            else
+              if o then D.snaps = D.snaps + 1 end
+              o = { r = r, x = 0, y = 0, z = 0, t0 = t, id = tostring(id) }
+            end
+            D.off[g] = o
+          end
+          local F = D.follow
+          if F.on and inRange then
+            local fs = F.s[g]
+            local gtF = P.gameTime()
+            local fmax = math.max(F.max, 1.5 * math.sqrt(pvx * pvx + pvy * pvy + pvz * pvz))
+            local live = fs and not first and not snapped and not jumped and fs.id == tostring(id) and fs.sec == r.sec
+              and gtF >= fs.t and gtF - fs.t < 0.5
+            if live then
+              local fx, fy, fz = px - fs.x, py - fs.y, pz - fs.z
+              live = fx * fx + fy * fy + fz * fz <= fmax * fmax
+            end
+            if live then
+              local h = math.min(gtF - fs.t, 0.1)
+              if h > 0 then
+                local w = r.near and F.omega or F.omegaFar
+                local ax = w * w * (px - fs.x) + 2 * w * (pvx - fs.vx)
+                local ay = w * w * (py - fs.y) + 2 * w * (pvy - fs.vy)
+                local az = w * w * (pz - fs.z) + 2 * w * (pvz - fs.vz)
+                fs.vx, fs.vy, fs.vz = fs.vx + ax * h, fs.vy + ay * h, fs.vz + az * h
+                local rx, ry, rz = fs.vx - pvx, fs.vy - pvy, fs.vz - pvz
+                local rel = math.sqrt(rx * rx + ry * ry + rz * rz)
+                local lim = math.max(200, math.sqrt(pvx * pvx + pvy * pvy + pvz * pvz))
+                if rel > lim then
+                  local kc = lim / rel
+                  fs.vx, fs.vy, fs.vz = pvx + rx * kc, pvy + ry * kc, pvz + rz * kc
+                end
+                fs.x, fs.y, fs.z = fs.x + fs.vx * h, fs.y + fs.vy * h, fs.z + fs.vz * h
+                if fs.yaw and yaw and pitch and roll then
+                  local kr = 1 - math.exp(-h * F.rot)
+                  fs.yaw, fs.pitch, fs.roll = lerpAngle(fs.yaw, yaw, kr), lerpAngle(fs.pitch, pitch, kr), lerpAngle(fs.roll, roll, kr)
+                else
+                  fs.yaw, fs.pitch, fs.roll = yaw, pitch, roll
+                end
+              end
+            else
+              F.starts = (F.starts or 0) + 1
+              local near = not first and not snapped and not jumped and err <= fmax
+              fs = { x = near and pp.x or px, y = near and pp.y or py, z = near and pp.z or pz, vx = pvx, vy = pvy, vz = pvz,
+                yaw = yaw, pitch = pitch, roll = roll }
+            end
+            fs.t, fs.id, fs.sec = gtF, tostring(id), r.sec
+            F.s[g] = fs
+            x, y, z = fs.x, fs.y, fs.z
+            if fs.yaw then yaw, pitch, roll = fs.yaw, fs.pitch, fs.roll end
+          else
+            if F.s[g] then F.s[g] = nil end
+            local kb = math.max(0, 1 - (t - o.t0) / D.blend)
+            x, y, z = x + o.x * kb, y + o.y * kb, z + o.z * kb
+          end
+          if first then
+            D.firsts = (D.firsts or 0) + 1
+            if inRange and err > 500 then
+              D.firstOff = (D.firstOff or 0) + 1
+              if D.firstOff <= 20 then
+                DebugError(string.format("[X4Online] puppets: new puppet %d: gid %s (%s) was made %.0f m from its ship (record %s, age %.2f s, speed %.0f m/s)",
+                  D.firstOff, tostring(g), tostring(GetComponentData(lua, "name")), err, r.near and "near" or "far", age, math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)))
+              end
+            end
+          elseif not inRange then
+            D.farN = (D.farN or 0) + 1
+          elseif not snapped and not jumped then
+            D.errSum, D.errN = D.errSum + err, D.errN + 1
+            if err > D.errMax then D.errMax = err end
+          end
+          D.lastErr[g] = err
+          if err > 5000 and not first then
+            D.far = D.far or {}
+            if not D.far[g] then
+              D.far[g] = true
+              DebugError(string.format("[X4Online] puppets: direct placement of gid %s %.0f m off (record age %.2f s, record sector %s, puppet %s)",
+                tostring(g), err, age, tostring(r.sec), tostring(GetComponentData(lua, "name"))))
+            end
+          end
+          if inRange and not first and err > 500 then
+            D.offView = (D.offView or 0) + 1
+            if false then
+              local sinceSet, moved, target = -1, -1, -1
+              if ls and ls.id == tostring(id) then
+                sinceSet = t - ls.t
+                moved = math.sqrt((pp.x - ls.x) ^ 2 + (pp.y - ls.y) ^ 2 + (pp.z - ls.z) ^ 2)
+                target = math.sqrt((x - ls.x) ^ 2 + (y - ls.y) ^ 2 + (z - ls.z) ^ 2)
+              end
+              DebugError(string.format("[X4Online] puppets: off in view %d: gid %s (%s) %.0f m from its target, %.0f m from the player; %s; last put %.2f s ago, the puppet %.0f m from there, the target %.0f m from there; record %s, age %.2f s, speed %.0f m/s, history %d",
+                D.offView, tostring(g), tostring(GetComponentData(lua, "name")), err, math.sqrt(dx * dx + dy * dy + dz * dz),
+                snapped and "new record" or (jumped and "same record" or "within snap"), sinceSet, moved, target,
+                r.near and "near" or "far", age, math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz), #(r.hist or {})))
+            end
+          end
+          if inRange and not first and not snapped and not jumped then
+            local S = D.smooth
+            local gt = P.gameTime()
+            local aI = accel(S.last, g, x, y, z, gt)
+            local aP = accel(S.last, -g, px, py, pz, gt)
+            if aI and aP then
+              S.n, S.sum, S.sumP = S.n + 1, S.sum + aI, S.sumP + aP
+              if aI > S.hitchAcc then S.hit = S.hit + 1 end
+              local kind = r.near and "near" or "far"
+              S[kind .. "N"] = (S[kind .. "N"] or 0) + 1
+              if aI > S.hitchAcc then S[kind .. "Hit"] = (S[kind .. "Hit"] or 0) + 1 end
+              if aP > S.hitchAcc then S.hitP = S.hitP + 1; S[kind .. "HitP"] = (S[kind .. "HitP"] or 0) + 1 end
+              if kind == "near" and r.acc and r.acc < S.hitchAcc / 2 then
+                S.steadyN = (S.steadyN or 0) + 1
+                if aI > S.hitchAcc then S.steadyHit = (S.steadyHit or 0) + 1 end
+                if aP > S.hitchAcc then S.steadyHitP = (S.steadyHitP or 0) + 1 end
+              end
+            end
+          end
+          if inRange and not first and ls and ls.id == tostring(id) and D.prevT and ls.t == D.prevT and t - D.prevT <= 0.1 then
+            local step = math.sqrt((x - ls.x) ^ 2 + (y - ls.y) ^ 2 + (z - ls.z) ^ 2)
+            local spd = math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
+            D.stepN = (D.stepN or 0) + 1
+            if step > 150 + 3 * spd * (t - D.prevT) then
+              D.stepJumps = (D.stepJumps or 0) + 1
+              if step > (D.stepMax or 0) then D.stepMax = step end
+              if D.stepJumps <= 30 then
+                DebugError(string.format("[X4Online] puppets: step jump %d: gid %s (%s) put %.0f m from where it was put last frame (frame %.3f s, speed %.0f m/s, %.0f m from the player); %s, follower %s, record %s age %.2f s, history %d, %.0f m from its target before",
+                  D.stepJumps, tostring(g), tostring(GetComponentData(lua, "name")), step, t - D.prevT, spd, math.sqrt(dx * dx + dy * dy + dz * dz),
+                  snapped and "a new record over the snap distance" or (jumped and "same record, puppet moved" or "no snap"),
+                  (D.follow.on and D.follow.s[g]) and "on" or "off", r.near and "near" or "far", age, #(r.hist or {}), err))
+              end
+            end
+          end
+          local okSet = X.setSectorPos(id, ConvertIDTo64Bit(sec), x, y, z, yaw, pitch, roll)
+          if isCp then
+            local q = P.position(id)
+            D.cpDiag = D.cpDiag or {}
+            D.cpDiag[g] = string.format("set %s, %.0f m from its target after it (%.0f m before), in range %s", tostring(okSet),
+              math.sqrt((q.x - x) ^ 2 + (q.y - y) ^ 2 + (q.z - z) ^ 2), err, tostring(inRange))
+          end
+          if okSet then
+            D.placed = D.placed + 1
+            D.lastSet[g] = { x = x, y = y, z = z, t = t, id = tostring(id) }
+          else D.refused = (D.refused or 0) + 1 end
+        end
+      end
+    end
+    ::nextPuppet::
+  end
+end)
+
+RegisterEvent("X4Online.PuppetAdd", function(_, comp)
+  if not inSession() then
+    log("PuppetAdd ignored: not in a session")
+    return
+  end
+  local id = ConvertStringTo64Bit(tostring(comp))
+  local g = byKey(keyOf(id))
+  if g then
+    P.lastAdded = g
+    return
+  end
+  if isTower(data(ConvertStringToLuaID(tostring(id)), "macro")) then
+    P.towerSkips = P.towerSkips + 1
+    P.lastAdded = nil
+    return
+  end
+  local gid = newGid()
+  track(gid, id)
+  P.lastAdded = gid
+end)
+
+RegisterEvent("X4Online.PuppetAddNpc", function(_, comp)
+  if not inSession() then return end
+  local id = ConvertStringTo64Bit(tostring(comp))
+  if byKey(keyOf(id)) then return end
+  if isTower(data(ConvertStringToLuaID(tostring(id)), "macro")) then
+    P.towerSkips = P.towerSkips + 1
+    return
+  end
+  local s = track(newGid(), id)
+  s.npc = true
+end)
+
+
+RegisterEvent("X4Online.PuppetNpcName", function(_, text)
+  local c, m, name = tostring(text):match("^([^|]*)|([^|]*)|(.*)$")
+  if not c or name == "" then return end
+  for _, s in pairs(P.own) do
+    if (s.npc or s.relay) and s.c == c and s.macro == m and s.name ~= name then s.name = name; P.nextInfo = 0 end
+  end
+end)
+
+RegisterEvent("X4Online.PuppetAddRelay", function(_, comp)
+  if not inSession() then return end
+  local id = ConvertStringTo64Bit(tostring(comp))
+  local _, s = byKey(keyOf(id))
+  if s then
+    if s.npc then s.npc, s.relay = nil, true end
+    return
+  end
+  s = track(newGid(), id)
+  if s then s.relay = true end
+end)
+
+RegisterEvent("X4Online.PuppetAddUnit", function(_, comp)
+  if not inSession() then return end
+  local id = ConvertStringTo64Bit(tostring(comp))
+  if byKey(keyOf(id)) then return end
+  local s = track(newGid(), id)
+  if s then s.npc, s.unit = true, true end
+end)
+
+P.mute, P.muteAt = {}, {}
+RegisterEvent("X4Online.PuppetMute", function(_, g)
+  g = tonumber(g)
+  if g then P.mute[g] = true end
+end)
+RegisterEvent("X4Online.PuppetRegid", function(_, text)
+  local og, ng = tostring(text or ""):match("^(%d+)|(%d+)$")
+  og, ng = tonumber(og), tonumber(ng)
+  if not og or not ng or og == ng then return end
+  local D = P.direct
+  if P.last[og] and not P.last[ng] then P.last[ng] = P.last[og] end
+  if D then
+    if D.off and D.off[og] and not D.off[ng] then D.off[ng] = D.off[og] end
+    if D.follow and D.follow.s and D.follow.s[og] and not D.follow.s[ng] then D.follow.s[ng] = D.follow.s[og] end
+    if D.off then D.off[og] = nil end
+    if D.follow and D.follow.s then D.follow.s[og] = nil end
+    D.regids = (D.regids or 0) + 1
+  end
+  P.last[og] = nil
+end)
+
+RegisterEvent("X4Online.PushHidden", function(_, g)
+  local D = P.direct
+  local ph = D and D.pushHid and D.pushHid[tonumber(g) or -1]
+  if ph then
+    ph.hid = true
+    D.pushHides = (D.pushHides or 0) + 1
+  end
+end)
+
+RegisterEvent("X4Online.PuppetRemoveNpc", function(_, comp)
+  local key = keyOf(ConvertStringTo64Bit(tostring(comp)))
+  for g, s in pairs(P.own) do
+    if s.npc and s.key == key then untrack(g, "the sector is no longer shared") end
+  end
+end)
+RegisterEvent("X4Online.PuppetDeadNpc", function(_, comp)
+  local key = keyOf(ConvertStringTo64Bit(tostring(comp)))
+  for g, s in pairs(P.own) do
+    if s.npc and s.key == key then untrack(g, "died") end
+  end
+end)
+
+P.hits = { out = 0, inn = 0, unknown = 0, attacked = 0, noShooter = 0 }
+RegisterEvent("X4Online.Hit", function(_, text)
+  local g, h, sh, k, a = tostring(text or ""):match("^(%d+)|([%d%.]+)|([%d%.]+)|(%d)|?(%d*)")
+  g = tonumber(g)
+  local info = g and P.info[g]
+  if not info then
+    P.hits.unknown = P.hits.unknown + 1
+    return
+  end
+  P.hits.out = P.hits.out + 1
+  a = tonumber(a)
+  X.netSendRecord(info.s, "hit", { g = g, h = tonumber(h) or 0, s = tonumber(sh) or 0, k = tonumber(k) or 0, a = (a and a > 0) and a or nil })
+end)
+
+local function puppetOfGid(g)
+  local okB, map = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupid")
+  if not okB or type(map) ~= "table" then return nil end
+  local pup = map[tostring(g)] or map["$" .. tostring(g)]
+  if not pup then return nil end
+  local id = ConvertStringTo64Bit(tostring(pup))
+  if not id or id == 0 then return nil end
+  local okv, valid = pcall(IsValidComponent, ConvertStringToLuaID(tostring(pup)))
+  if not okv or not valid then return nil end
+  return id
+end
+
+X.onNet("hit", function(v, from)
+  if type(v) ~= "table" then return end
+  local s = P.own[tonumber(v.g) or -1]
+  if not s then return end
+  P.hits.inn = P.hits.inn + 1
+  local ag = tonumber(v.a)
+  local att = ag and puppetOfGid(ag)
+  if att and X.attacked then
+    if X.attacked(s.id, att, 8) == 1 then P.hits.attacked = P.hits.attacked + 1 end
+  else
+    P.hits.noShooter = P.hits.noShooter + 1
+  end
+  AddUITriggeredEvent("X4Online_Puppets", "Hit", { c = s.lua, h = v.h or 0, s = v.s or 0, k = v.k or 0, from = from })
+end)
+
+pcall(ffi.cdef, "size_t GetNumUpgradeSlots(UniverseID destructibleid, const char* macroname, const char* upgradetypename);")
+pcall(ffi.cdef, "UniverseID GetUpgradeSlotCurrentComponent(UniverseID destructibleid, const char* upgradetypename, size_t slot);")
+local function live(id)
+  if id == nil or id == 0 then return false end
+  local ok, v = pcall(IsValidComponent, ConvertStringToLuaID(tostring(id)))
+  return (ok and v) and true or false
+end
+P.tt = { on = false, nextAt = 0, sent = 0, got = 0, set = 0, refused = 0, follow = 0, last = {}, lastAt = {}, followed = {} }
+RegisterEvent("X4Online.TurretsOn", function(_, on)
+  P.tt.on = tonumber(on) == 1 and X.turret.ready()
+  log("turret targets " .. (P.tt.on and "on" or "off") .. ": " .. tostring(select(7, X.turret.status())))
+end)
+
+local pupOf, pupAt, pupFrame = {}, -1, -1
+local function targetKey(id, code, macro)
+  local now = realNow()
+  if now - pupAt > 1 or (pupOf[tonumber(id) or 0] == nil and P.now ~= pupFrame) then
+    pupAt, pupFrame, pupOf = now, P.now, {}
+    local okB, map = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupid")
+    if okB and type(map) == "table" then
+      for k, ship in pairs(map) do
+        local g = tonumber((tostring(k):gsub("^%$", "")))
+        if g then pupOf[tonumber(ConvertStringTo64Bit(tostring(ship))) or 0] = g end
+      end
+    end
+  end
+  local g = pupOf[tonumber(id) or 0]
+  local info = g and P.info[g]
+  if info and info.k and info.k ~= "" then return info.k end
+  return X.keyOf(id, code, macro)
+end
+X.targetKey = targetKey
+
+X.onFrame(function()
+  local tt = P.tt
+  if not tt.on then return end
+  local now = realNow()
+  if now < tt.nextAt then return end
+  tt.nextAt = now + P.R.turretEvery
+  if now > (tt.sweepAt or 0) then
+    tt.sweepAt = now + P.R.turretSweep
+    for ship in pairs(tt.followed) do
+      local okv, valid = pcall(IsValidComponent, ConvertStringToLuaID(tostring(ship)))
+      if not (okv and valid) then
+        X.turret.follow(ship, 0, false)
+        tt.followed[ship] = nil
+      end
+    end
+  end
+  for g, s in pairs(P.own) do
+    local ok, n = false, 0
+    if live(s.id) then ok, n = pcall(function() return tonumber(C.GetNumUpgradeSlots(s.id, "", "turret")) or 0 end) end
+    if ok and n > 0 then
+      local l, sig = {}, {}
+      for slot = 1, math.min(n, 48) do
+        local tid = tonumber(C.GetUpgradeSlotCurrentComponent(s.id, "turret", slot)) or 0
+        local _, root = X.turret.target(tid)
+        local key, code, macro = "", "", ""
+        if root and root ~= 0 then
+          local okd, cc, mm = pcall(GetComponentData, ConvertStringToLuaID(tostring(root)), "idcode", "macro")
+          code, macro = okd and tostring(cc or "") or "", okd and tostring(mm or "") or ""
+          key = targetKey(root, code, macro)
+        end
+        l[#l + 1] = slot; l[#l + 1] = key; l[#l + 1] = code; l[#l + 1] = macro
+        sig[#sig + 1] = key
+      end
+      local text = table.concat(sig, ",")
+      if text ~= tt.last[g] or now - (tt.lastAt[g] or 0) > P.R.turretResend then
+        tt.last[g], tt.lastAt[g] = text, now
+        X.netSendRecord("all", "tt", { g = g, l = l })
+        tt.sent = tt.sent + 1
+      end
+    end
+  end
+  local okt, pt = pcall(function() return tonumber(C.GetSofttarget().softtargetID) or 0 end)
+  pt = okt and pt or 0
+  if pt == 0 then
+    local okp, pp = pcall(function() return tonumber(C.GetPlayerTargetID()) or 0 end)
+    pt = okp and pp or 0
+  end
+  if pt ~= tt.ptg or now - (tt.ptgAt or 0) > P.R.targetResend then
+    tt.ptg, tt.ptgAt = pt, now
+    local key, code, macro = "", "", ""
+    if pt ~= 0 then
+      local okd, cc, mm = pcall(GetComponentData, ConvertStringToLuaID(tostring(pt)), "idcode", "macro")
+      code, macro = okd and tostring(cc or "") or "", okd and tostring(mm or "") or ""
+      key = targetKey(pt, code, macro) or ""
+    end
+    X.netSendRecord("all", "ptg", { k = key, c = code, m = macro })
+    if pt ~= (tt.ptgLogged or -1) then
+      tt.ptgLogged = pt
+      DebugError(string.format("[X4Online] puppets: target %s sent as key '%s' (code %s, macro %s)", tostring(pt), key, code, macro))
+    end
+    tt.ptgSent = (tt.ptgSent or 0) + 1
+  end
+end)
+
+pcall(ffi.cdef, "UniverseID GetPlayerTargetID(void);")
+pcall(ffi.cdef, "typedef struct { UniverseID softtargetID; const char* softtargetConnectionName; } SofttargetDetails;")
+pcall(ffi.cdef, "SofttargetDetails GetSofttarget(void);")
+X.onNet("ptg", function(v, from)
+  if type(v) == "table" and tonumber(from) then
+    local k = tostring(v.k or "")
+    if k ~= "" then P.fast.by[tonumber(from)] = { k = k, t = P.now or 0 } else P.fast.by[tonumber(from)] = nil end
+  end
+  if type(v) ~= "table" or not P.tt.on then return end
+  P.tt.ptgGot = (P.tt.ptgGot or 0) + 1
+  AddUITriggeredEvent("X4Online_Puppets", "Ptg", { k = tostring(v.k or ""), c = tostring(v.c or ""), m = tostring(v.m or ""),
+    from = tonumber(from) or 0 })
+end)
+RegisterEvent("X4Online.PtgDo", function()
+  local tt = P.tt
+  tt.ptgShips = tt.ptgShips or {}
+  for _, q in ipairs(X.drain("$x4o_ptgdo")) do
+    local from = tonumber(q["$from"] or q.from) or 0
+    local target = tonumber(ConvertStringTo64Bit(tostring(q["$t"] or q.t or 0))) or 0
+    local now, old = {}, tt.ptgShips[from] or {}
+    for _, s in ipairs(q["$l"] or q.l or {}) do
+      local ship = tonumber(ConvertStringTo64Bit(tostring(s))) or 0
+      if ship ~= 0 and X.turret.follow(ship, target, true) then
+        now[ship] = true
+        tt.followed[ship] = true
+      end
+    end
+    for ship in pairs(old) do
+      if not now[ship] then X.turret.follow(ship, 0, false); tt.followed[ship] = nil end
+    end
+    tt.ptgShips[from] = now
+    tt.ptgTarget = target
+    tt.ptgListed = 0
+    for _ in pairs(now) do tt.ptgListed = tt.ptgListed + 1 end
+  end
+end)
+
+X.onNet("tt", function(v, from)
+  if type(v) ~= "table" or not P.tt.on then return end
+  P.tt.got = P.tt.got + 1
+  local l = type(v.l) == "table" and v.l or {}
+  local t = { g = tonumber(v.g) or 0, from = from, n = math.floor(#l / 4) }
+  for j = 1, t.n do
+    t["s" .. j], t["k" .. j], t["c" .. j], t["m" .. j] = l[4 * j - 3], tostring(l[4 * j - 2] or ""), tostring(l[4 * j - 1] or ""), tostring(l[4 * j] or "")
+  end
+  AddUITriggeredEvent("X4Online_Puppets", "Turrets", t)
+end)
+
+local function turretsDo(q)
+  if type(q) ~= "table" then return end
+  local ship = tonumber(ConvertStringTo64Bit(tostring(q["$s"] or q.s or 0))) or 0
+  if not live(ship) then return end
+  local tt = P.tt
+  if not tt.followed[ship] and X.turret.follow(ship, 0, true) then
+    tt.followed[ship], tt.follow = true, tt.follow + 1
+  end
+  for _, p in ipairs(q["$l"] or q.l or {}) do
+    local slot, target = tonumber(p[1]) or 0, tonumber(ConvertStringTo64Bit(tostring(p[2] or 0))) or 0
+    local tid = slot > 0 and tonumber(C.GetUpgradeSlotCurrentComponent(ship, "turret", slot)) or 0
+    if tid ~= 0 and target ~= 0 and X.turret.set(tid, target) then tt.set = tt.set + 1
+    elseif target ~= 0 then tt.refused = tt.refused + 1 end
+  end
+end
+RegisterEvent("X4Online.TurretsDo", function()
+  for _, q in ipairs(X.drain("$x4o_ttdo")) do turretsDo(q) end
+end)
+
+RegisterEvent("X4Online.TurretsReport", function(_, comp)
+  local ship = tonumber(ConvertStringTo64Bit(tostring(comp))) or 0
+  local tt, have, n = P.tt, 0, 0
+  local okn, m = false, 0
+  if live(ship) then okn, m = pcall(function() return tonumber(C.GetNumUpgradeSlots(ship, "", "turret")) or 0 end) end
+  for slot = 1, (okn and m or 0) do
+    local tid = tonumber(C.GetUpgradeSlotCurrentComponent(ship, "turret", slot)) or 0
+    local t = X.turret.target(tid)
+    n = n + 1
+    if t and t ~= 0 then have = have + 1 end
+  end
+  local st, redirect, listed, hits, passes, other, why = X.turret.status()
+  AddUITriggeredEvent("X4Online_Puppets", "TurretsReport", { on = tt.on and 1 or 0, sent = tt.sent, got = tt.got,
+    set = tt.set, refused = tt.refused, follow = tt.follow, turrets = n, targeted = have, state = st or 0,
+    redirect = redirect or 0, listed = listed or 0, hits = hits or 0, passes = passes or 0, other = other or 0,
+    why = tostring(why or "") })
+end)
+
+pcall(ffi.cdef, "typedef struct { const char* Name; const char* RawName; const char* Ware; } X4OModHead;")
+pcall(ffi.cdef, "typedef struct { UniverseID contextid; const char* path; const char* group; } UpgradeGroup2;")
+pcall(ffi.cdef, "uint32_t GetNumUpgradeGroups(UniverseID destructibleid, const char* macroname);")
+pcall(ffi.cdef, "uint32_t GetUpgradeGroups2(UpgradeGroup2* result, uint32_t resultlen, UniverseID destructibleid, const char* macroname);")
+pcall(ffi.cdef, "bool GetInstalledWeaponMod(UniverseID weaponid, void* weaponmod);")
+pcall(ffi.cdef, "bool GetInstalledGroupedWeaponMod(UniverseID defensibleid, UniverseID contextid, const char* group, void* weaponmod);")
+pcall(ffi.cdef, "void DismantleWeaponMod(UniverseID weaponid);")
+pcall(ffi.cdef, "void DismantleGroupedWeaponMod(UniverseID defensibleid, UniverseID contextid, const char* group);")
+local HARM_WARE = "mod_x4o_puppet"
+local function modWare(get)
+  local buf = ffi.new("uint8_t[1024]")
+  local ok, has = pcall(get, ffi.cast("void*", buf))
+  if not ok or not has then return "" end
+  local w = ffi.cast("X4OModHead*", buf).Ware
+  return w ~= nil and ffi.string(w) or ""
+end
+local function unharm(ship)
+  local off, left = 0, 0
+  if not live(ship) then return off, left end
+  local okn, n = pcall(function() return tonumber(C.GetNumUpgradeSlots(ship, "", "weapon")) or 0 end)
+  for slot = 1, (okn and n or 0) do
+    local w = tonumber(C.GetUpgradeSlotCurrentComponent(ship, "weapon", slot)) or 0
+    if w ~= 0 and modWare(function(b) return C.GetInstalledWeaponMod(w, b) end) == HARM_WARE then
+      pcall(C.DismantleWeaponMod, w)
+      if modWare(function(b) return C.GetInstalledWeaponMod(w, b) end) == HARM_WARE then left = left + 1 else off = off + 1 end
+    end
+  end
+  local okg, ng = pcall(function() return tonumber(C.GetNumUpgradeGroups(ship, "")) or 0 end)
+  if okg and ng > 0 then
+    local buf = ffi.new("UpgradeGroup2[?]", ng)
+    ng = tonumber(C.GetUpgradeGroups2(buf, ng, ship, "")) or 0
+    for i = 0, ng - 1 do
+      local ctx, grp = buf[i].contextid, buf[i].group
+      if modWare(function(b) return C.GetInstalledGroupedWeaponMod(ship, ctx, grp, b) end) == HARM_WARE then
+        pcall(C.DismantleGroupedWeaponMod, ship, ctx, grp)
+        if modWare(function(b) return C.GetInstalledGroupedWeaponMod(ship, ctx, grp, b) end) == HARM_WARE then left = left + 1 else off = off + 1 end
+      end
+    end
+  end
+  return off, left
+end
+P.nodmg = { listed = {}, gone = {}, n = 0, refused = 0, dropped = 0 }
+RegisterEvent("X4Online.NoDamage", function()
+  for _, q in ipairs(X.drain("$x4o_nodmg")) do
+    local id = tonumber(ConvertStringTo64Bit(tostring(q))) or 0
+    if id ~= 0 and not P.nodmg.listed[id] then
+      local r = X.noDamageSet and X.noDamageSet(id, true)
+      if r and r > 0 then
+        P.nodmg.listed[id] = true
+        P.nodmg.n = P.nodmg.n + 1
+      else
+        P.nodmg.refused = P.nodmg.refused + 1
+      end
+    end
+  end
+end)
+local function noDamageDrop(id)
+  if P.nodmg.listed[id] then
+    if X.noDamageSet then X.noDamageSet(id, false) end
+    P.nodmg.listed[id], P.nodmg.gone[id] = nil, nil
+    P.nodmg.dropped = P.nodmg.dropped + 1
+  end
+end
+P.noDamageDrop = noDamageDrop
+P.nodmgAt = 0
+X.onFrame(function(t)
+  if t < P.nodmgAt then return end
+  P.nodmgAt = t + 10
+  pcall(SetNPCBlackboard, X.playerEntity(), "$x4o_nodmg_on", X.noDamage and 1 or 0)
+  for id in pairs(P.nodmg.listed) do
+    local okv, valid = pcall(IsValidComponent, ConvertStringToLuaID(tostring(id)))
+    if okv and valid then
+      P.nodmg.gone[id] = nil
+    elseif P.nodmg.gone[id] then
+      noDamageDrop(id)
+    else
+      P.nodmg.gone[id] = true
+    end
+  end
+end)
+P.unharm = { ships = 0, off = 0, left = 0 }
+RegisterEvent("X4Online.Unharm", function()
+  for _, q in ipairs(X.drain("$x4o_unharm")) do
+    local ship = tonumber(ConvertStringTo64Bit(tostring(q))) or 0
+    if ship ~= 0 then
+      noDamageDrop(ship)
+      local off, left = unharm(ship)
+      local u = P.unharm
+      u.ships, u.off, u.left = u.ships + 1, u.off + off, u.left + left
+      if off + left > 0 then log(string.format("ship %s is this game's own now: %d harmless weapon mods taken off, %d still on", tostring(ship), off, left)) end
+    end
+  end
+end)
+pcall(ffi.cdef, "bool CheckWeaponModCompatibility(UniverseID weaponid, const char* wareid);")
+RegisterEvent("X4Online.ModCheck", function()
+  for _, q in ipairs(X.drain("$x4o_modq")) do
+    local w64 = ConvertStringTo64Bit(tostring(q))
+    local id = tonumber(w64) or 0
+    if id ~= 0 then
+      local ok, fits = pcall(C.CheckWeaponModCompatibility, id, HARM_WARE)
+      AddUITriggeredEvent("X4Online_Puppets", "ModOk", { w = ConvertStringToLuaID(tostring(w64)), ok = (ok and fits) and 1 or 0, err = ok and 0 or 1 })
+    end
+  end
+end)
+X.harmCount = function(ship)
+  ship = tonumber(ConvertStringTo64Bit(tostring(ship))) or 0
+  local n = 0
+  if not live(ship) then return n end
+  local okn, m = pcall(function() return tonumber(C.GetNumUpgradeSlots(ship, "", "weapon")) or 0 end)
+  for slot = 1, (okn and m or 0) do
+    local w = tonumber(C.GetUpgradeSlotCurrentComponent(ship, "weapon", slot)) or 0
+    if w ~= 0 and modWare(function(b) return C.GetInstalledWeaponMod(w, b) end) == HARM_WARE then n = n + 1 end
+  end
+  local okg, ng = pcall(function() return tonumber(C.GetNumUpgradeGroups(ship, "")) or 0 end)
+  if okg and ng > 0 then
+    local buf = ffi.new("UpgradeGroup2[?]", ng)
+    ng = tonumber(C.GetUpgradeGroups2(buf, ng, ship, "")) or 0
+    for i = 0, ng - 1 do
+      if modWare(function(b) return C.GetInstalledGroupedWeaponMod(ship, buf[i].contextid, buf[i].group, b) end) == HARM_WARE then n = n + 1 end
+    end
+  end
+  return n
+end
+
+P.ordShown = {}
+RegisterEvent("X4Online.PupOrders", function()
+  if not X.ordShow then return end
+  local okB, list = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupord")
+  if not okB or type(list) ~= "table" then list = {} end
+  local want = {}
+  for _, e in ipairs(list) do
+    if type(e) == "table" and e[1] and type(e[2]) == "string" then
+      local id = tonumber(ConvertStringTo64Bit(tostring(e[1])))
+      local dflt = (type(e[3]) == "string" and e[3] ~= "") and e[3] or e[2]
+      if id and id ~= 0 then want[id] = { e[2], dflt } end
+    end
+  end
+  local n
+  for id, w in pairs(want) do
+    local key = w[1] .. "|" .. w[2]
+    if P.ordShown[id] ~= key then n = X.ordShow(id, w[1], w[2]); P.ordShown[id] = key end
+  end
+  for id in pairs(P.ordShown) do
+    if not want[id] then n = X.ordShow(id, ""); P.ordShown[id] = nil end
+  end
+  if n and (P.ordLogs or 0) < 5 then
+    P.ordLogs = (P.ordLogs or 0) + 1
+    log(string.format("puppet orders: %d puppets named for the menus", n))
+  end
+  local okC, cl = pcall(GetNPCBlackboard, X.playerEntity(), "$x4o_pupcmd")
+  local cmd = {}
+  if okC and type(cl) == "table" then
+    for _, e in ipairs(cl) do
+      if type(e) == "table" and e[1] and e[2] then
+        local id = tonumber(ConvertStringTo64Bit(tostring(e[1])))
+        local c = tonumber(ConvertStringTo64Bit(tostring(e[2])))
+        if id and id ~= 0 and c and c ~= 0 then cmd[id] = c end
+      end
+    end
+  end
+  P.cmdOf = cmd
+end)
+
+P.cmdOf = P.cmdOf or {}
+P.cmdAnswered = 0
+do
+  local orig = GetCommander
+  if type(orig) == "function" then
+    GetCommander = function(comp, ...)
+      local r = orig(comp, ...)
+      if r == nil or r == 0 then
+        local ok, id = pcall(function() return tonumber(ConvertStringTo64Bit(tostring(comp))) end)
+        local c = ok and id and P.cmdOf[id]
+        if c then
+          P.cmdAnswered = P.cmdAnswered + 1
+          return ConvertStringToLuaID(tostring(c))
+        end
+      end
+      return r
+    end
+  end
+end
+function X.puppetCommanderStatus()
+  local n = 0
+  for _ in pairs(P.cmdOf) do n = n + 1 end
+  return n, P.cmdAnswered
+end
+
+RegisterEvent("X4Online.PuppetRemove", function(_, comp)
+  local key = keyOf(ConvertStringTo64Bit(tostring(comp)))
+  for g, s in pairs(P.own) do
+    if s.key == key then untrack(g, "MD removed it") end
+  end
+end)
+
+log("loaded")

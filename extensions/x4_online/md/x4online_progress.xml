@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Progress" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $licSent = 0, $licGot = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Licence_Types" purpose="run_actions">
+      <actions>
+        <return value="['generaluseequipment', 'militaryequipment', 'generaluseship', 'militaryship', 'capitalequipment', 'capitalship', 'police', 'station_gen_basic']" />
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <remove_value name="Globals.$licLast" />
+        <set_value name="player.entity.$x4o_statq" exact="[]" />
+        <set_value name="Globals.$statEp" min="1" max="999999" />
+      </actions>
+    </cue>
+
+    <cue name="Lic_Tick" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="md.X4Online_World.Npc_Factions" result="$facs" />
+        <run_actions ref="Licence_Types" result="$types" />
+        <run_actions ref="md.X4Online_State.Licence_Set" result="$now">
+          <param name="f" value="faction.player" />
+          <param name="types" value="$types" />
+          <param name="facs" value="$facs" />
+        </run_actions>
+        <set_value name="$changed" exact="not Globals.$licLast? or Globals.$licLast.count != $now.count" />
+        <do_if value="not $changed">
+          <do_for_each name="$x" in="$now">
+            <do_if value="Globals.$licLast.indexof.{$x} == 0">
+              <set_value name="$changed" exact="true" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$changed or @Globals.$licAt lt @global.$X4O_ResendAt">
+          <set_value name="Globals.$licAt" exact="player.age" />
+          <run_actions ref="md.X4Online_Rules.Host_Slot" result="$host" />
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $host, $channel = 'lic', $data = table[ $l = $now ] ]" />
+          <set_value name="Globals.$stats.$licSent" operation="add" />
+        </do_if>
+        <set_value name="Globals.$licLast" exact="$now" />
+      </actions>
+    </cue>
+
+    <library name="Stat_Add" purpose="run_actions">
+      <params>
+        <param name="id" />
+        <param name="n" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="typeof @player.entity.$x4o_statq != datatype.list">
+          <set_value name="player.entity.$x4o_statq" exact="[]" />
+        </do_if>
+        <do_if value="not Globals.$statEp?">
+          <set_value name="Globals.$statEp" min="1" max="999999" />
+        </do_if>
+        <set_value name="Globals.$statSeq" exact="@Globals.$statSeq + 1" />
+        <append_to_list name="player.entity.$x4o_statq" exact="table[ $ep = Globals.$statEp, $q = Globals.$statSeq, $id = $id, $n = $n ]" />
+        <do_if value="player.entity.$x4o_statq.count gt 50">
+          <remove_value name="player.entity.$x4o_statq.{1}" />
+        </do_if>
+        <set_value name="Globals.$stats.$statAsked" exact="@Globals.$stats.$statAsked + 1" />
+        <raise_lua_event name="'X4Online.StatAdd'" param="Globals.$statSeq" />
+      </actions>
+    </library>
+
+    <library name="Stat_Trade" purpose="run_actions">
+      <params>
+        <param name="p" />
+      </params>
+      <actions>
+        <run_actions ref="Stat_Add">
+          <param name="id" value="'trades_executed'" />
+          <param name="n" value="1" />
+        </run_actions>
+        <do_if value="typeof $p == datatype.money">
+          <set_value name="$cr" exact="$p" />
+        </do_if>
+        <do_else>
+          <run_actions ref="md.X4Online_State.Wire_Num" result="$cr">
+            <param name="v" value="$p" />
+          </run_actions>
+        </do_else>
+        <do_if value="(typeof $cr).isnumeric and $cr gt 0">
+          <run_actions ref="Stat_Add">
+            <param name="id" value="'trade_value'" />
+            <param name="n" value="$cr" />
+          </run_actions>
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Stat_Kill" purpose="run_actions">
+      <params>
+        <param name="m" />
+      </params>
+      <actions>
+        <set_value name="$mc" exact="if $m and $m != '' then macro.{$m} else null" />
+        <do_if value="@$mc.isclass.ship">
+          <run_actions ref="Stat_Add">
+            <param name="id" value="'ships_destroyed'" />
+            <param name="n" value="1" />
+          </run_actions>
+          <do_if value="$mc.isclass.ship_l or $mc.isclass.ship_xl">
+            <run_actions ref="Stat_Add">
+              <param name="id" value="'capships_destroyed'" />
+              <param name="n" value="1" />
+            </run_actions>
+          </do_if>
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Stat_Done" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_Progress'" control="'StatDone'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$e" exact="event.param3" />
+        <do_if value="typeof @player.entity.$x4o_statq == datatype.list">
+          <set_value name="$keep" exact="[]" />
+          <do_for_each name="$x" in="player.entity.$x4o_statq">
+            <do_if value="@$x.$q != @$e.$q or @$x.$ep != @$e.$ep">
+              <append_to_list name="$keep" exact="$x" />
+            </do_if>
+          </do_for_each>
+          <set_value name="player.entity.$x4o_statq" exact="$keep" />
+        </do_if>
+        <set_value name="Globals.$stats.$statLast" exact="table[ $id = @$e.$id, $n = @$e.$n, $before = @$e.$before, $after = @$e.$after, $how = @$e.$how ]" />
+        <do_if value="@$e.$how == 'inc' or @$e.$how == 'set'">
+          <set_value name="Globals.$stats.$statDone" exact="@Globals.$stats.$statDone + 1" />
+          <do_if value="not Globals.$stats.$statBy?">
+            <set_value name="Globals.$stats.$statBy" exact="table[]" />
+          </do_if>
+          <set_value name="Globals.$stats.$statBy.{'$' + $e.$id}" exact="Globals.$stats.$statLast" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$stats.$statFailed" exact="@Globals.$stats.$statFailed + 1" />
+          <debug_text chance="if Globals.$stats.$statFailed le 5 then 100 else 0" text="'[X4Online] progress: =ERROR= statistic %s +%s not added (before %s, after %s): %s'.[@$e.$id, @$e.$n, @$e.$before, @$e.$after, @$e.$err]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="On_Lic" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'lic' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+          <param name="slot" value="event.param.$from" />
+        </run_actions>
+        <do_if value="$f and $f != faction.player and typeof event.param.$data.$l == datatype.list">
+          <run_actions ref="md.X4Online_World.Npc_Factions" result="$facs" />
+          <run_actions ref="Licence_Types" result="$types" />
+          <run_actions ref="md.X4Online_State.Licence_Apply">
+            <param name="f" value="$f" />
+            <param name="types" value="$types" />
+            <param name="want" value="event.param.$data.$l" />
+            <param name="facs" value="$facs" />
+          </run_actions>
+          <set_value name="Globals.$stats.$licGot" operation="add" />
+          <debug_text text="'[X4Online] progress: slot %s licences: %s'.[event.param.$from, event.param.$data.$l.count]" filter="general" />
+        </do_if>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

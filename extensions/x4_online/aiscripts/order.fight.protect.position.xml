@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[11][@default='if this.ship.isplayerowned then true else false']/@default">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then true else false</replace>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[11]/patch[1][@value='if this.ship.isplayerowned then true else false']/@value">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then true else false</replace>
+  <replace sel="/aiscript[1]/interrupts[1]/handler[11]/actions[1]/do_if[1][@value='this.isplayerowned and event.param3.isinliveview']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) and event.param3.isinliveview</replace>
+  <replace sel="/aiscript[1]/patch[3]/set_value[1][@exact='this.isplayerowned']/@exact">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_if[11]/run_script[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_else[1]/do_else[1]/do_if[2][@value='($assignment == assignment.defence) or ($assignment == assignment.attack) or ($assignment == assignment.interception) or ($assignment == assignment.bombardment) or (not $assignment and (($object.primarypurpose == purpose.fight) or this.isplayerowned))']/@value">($assignment == assignment.defence) or ($assignment == assignment.attack) or ($assignment == assignment.interception) or ($assignment == assignment.bombardment) or (not $assignment and (($object.primarypurpose == purpose.fight) or (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)))</replace>
+</diff>

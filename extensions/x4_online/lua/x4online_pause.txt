@@ -1,0 +1,232 @@
+if X4ONLINE_PAUSE_LOADED then return end
+X4ONLINE_PAUSE_LOADED = true
+
+local X = X4Online
+local ffi = require("ffi")
+local C = ffi.C
+pcall(ffi.cdef, "bool IsGamePaused(void);")
+pcall(ffi.cdef, "const char* GetPlayerName(void);")
+
+local P = { last = nil, expect = nil, hold = {}, holdAt = {}, stats = { sent = 0, applied = 0, held = 0, refused = 0, expired = 0 } }
+X4OnlinePause = P
+P.HOLD_LEASE = 30
+P.SAVE_LEASE = 60
+P.HOST_SLOT = 1
+
+function P.paused()
+  local ok, r = pcall(function() return C.IsGamePaused() end)
+  return ok and r == true
+end
+
+local function inSession()
+  return X.session and X.session.role and X.session.role ~= "none"
+end
+
+local function realTime() return type(getElapsedTime) == "function" and getElapsedTime() or 0 end
+
+local function log(s) DebugError("[X4Online] pause: " .. s) end
+
+local function myName()
+  local slot = X.session and tonumber(X.session.slot) or 0
+  local acct = X4OnlineJoin and X4OnlineJoin.names and X4OnlineJoin.names[slot]
+  if acct and acct ~= "" then return acct end
+  local ok, n = pcall(function() return ffi.string(C.GetPlayerName()) end)
+  return ok and n or ""
+end
+local function mySlot() return X.session and tonumber(X.session.slot) or 0 end
+local function amHost() return X.session and X.session.role == "host" end
+
+local function pauseNotice(what, name)
+  if what == "refused" then
+    local t = realTime()
+    if P.refusedAt and t - P.refusedAt < 5 then return end
+    P.refusedAt = t
+  end
+  AddUITriggeredEvent("X4Online_Join", "Paused", { what = what, name = name or "" })
+end
+
+P.saveHold = false
+P.saveStats = { notices = 0, holds = 0, released = 0, last = '' }
+function P.holding() return next(P.hold) ~= nil or P.saveHold end
+
+function P.setSaveHold(on)
+  if on and not P.saveHold then P.saveStats.holds = P.saveStats.holds + 1 end
+  if not on and P.saveHold then P.saveStats.released = P.saveStats.released + 1 end
+  P.saveHold = on and true or false
+  P.saveHoldAt = on and realTime() or nil
+  if on and not P.paused() then P.expect = true; P.pausedByHold = true; pcall(Pause) end
+end
+
+function P.saveNotice(pausing)
+  P.saveStats.notices = P.saveStats.notices + 1
+  AddUITriggeredEvent("X4Online_Join", "Holding", { names = "", count = 0, saving = 1, paused = pausing and 1 or 0 })
+end
+
+function P.notice()
+  local t = realTime()
+  if P.noticeAt and t - P.noticeAt < 5 then return end
+  P.noticeAt = t
+  if P.saveHold and next(P.hold) == nil then return P.saveNotice(true) end
+  local names = {}
+  for _, n in pairs(P.hold) do names[#names + 1] = n end
+  AddUITriggeredEvent("X4Online_Join", "Holding", { names = table.concat(names, ", "), count = #names })
+end
+
+function P.setHold(slot, name, on)
+  slot = tonumber(slot) or slot
+  if on then
+    local new = P.hold[slot] == nil
+    P.hold[slot] = (name and name ~= "") and name or (X4OnlineJoin and X4OnlineJoin.names and X4OnlineJoin.names[tonumber(slot)]) or "A player"
+    P.holdAt[slot] = realTime()
+    if new then
+      P.noticeAt = nil
+      P.notice()
+    end
+    if not P.paused() then P.expect = true; P.pausedByHold = true; pcall(Pause) end
+  else
+    P.hold[slot] = nil
+    P.holdAt[slot] = nil
+  end
+end
+
+local function endHolds(why)
+  local had = P.holding()
+  P.hold, P.holdAt = {}, {}
+  if P.saveHold then P.setSaveHold(false) end
+  if had then log("every hold ends: " .. why) end
+end
+local function resumeIfOnlyHeld(why)
+  if P.holding() or not P.pausedByHold then return end
+  P.pausedByHold = false
+  if P.paused() then
+    P.expect = false
+    pcall(Unpause)
+    log("the game had paused only for a hold, which " .. why .. ": resumed")
+  end
+end
+
+X.onNet("jw", function(v)
+  if type(v) ~= "table" then return end
+  P.setHold(v.s, v.n, v.on == 1)
+end)
+
+X.onFrame(function()
+  if not inSession() then
+    P.last = nil
+    if P.holding() then P.hold = {}; P.holdAt = {}; P.saveHold = false end
+    P.by, P.byName = nil, nil
+    return
+  end
+  local t = realTime()
+  local expired = false
+  for slot, at in pairs(P.holdAt) do
+    if t - at > P.HOLD_LEASE then
+      P.hold[slot], P.holdAt[slot] = nil, nil
+      expired = true
+      log(string.format("the join hold of slot %s wasn't renewed for %d s: it ends", tostring(slot), P.HOLD_LEASE))
+    end
+  end
+  if P.saveHold and P.saveHoldAt and t - P.saveHoldAt > P.SAVE_LEASE then
+    P.setSaveHold(false)
+    expired = true
+    log(string.format("the save hold stood %d s: it ends", P.SAVE_LEASE))
+  end
+  if expired then
+    P.stats.expired = P.stats.expired + 1
+    resumeIfOnlyHeld("ran out")
+  end
+  local now = P.paused()
+  if not now and P.holding() then
+    P.stats.held = P.stats.held + 1
+    P.expect = true
+    pcall(Pause)
+    P.last = true
+    P.notice()
+    log("someone is joining; the game stays paused")
+    return
+  end
+  if P.last == nil then
+    P.last = now
+    return
+  end
+  if now ~= P.last then
+    if P.expect == now then
+      P.last = now
+      P.expect = nil
+      return
+    end
+    if not now and P.by and P.by ~= mySlot() and not amHost() then
+      P.stats.refused = P.stats.refused + 1
+      P.expect = nil
+      pcall(Pause)
+      pauseNotice("refused", P.byName)
+      log(string.format("this player's resume refused: slot %s (%s) paused, and only they or the host resume", tostring(P.by), tostring(P.byName)))
+      return
+    end
+    P.last = now
+    P.pausedByHold = false
+    if now then P.by, P.byName = mySlot(), myName() else P.by, P.byName = nil, nil end
+    P.stats.sent = P.stats.sent + 1
+    X.netSendRecord("all", "pz", { p = now and 1 or 0, n = myName() })
+    log(string.format("this game %s, told the others", now and "paused" or "resumed"))
+  end
+end)
+
+function P.takeDeferred()
+  local name = P.deferred
+  if not name then return end
+  P.deferred = nil
+  if not P.paused() then
+    P.expect = true
+    P.stats.applied = P.stats.applied + 1
+    pcall(Pause)
+    log("this game's checkpoint is written: it follows the host's save pause now")
+  end
+end
+
+function P.left(slot)
+  slot = tonumber(slot)
+  if not slot or P.by ~= slot then return end
+  P.by, P.byName = nil, nil
+  if P.paused() and not P.holding() then
+    P.expect = false
+    pcall(Unpause)
+    log(string.format("slot %s left while this game followed its pause: resumed", tostring(slot)))
+  end
+end
+
+X.onNet("pz", function(v, from)
+  if type(v) ~= "table" then return end
+  local want = v.p == 1
+  local who = tonumber(from)
+  local name = (X4OnlineJoin and X4OnlineJoin.names and X4OnlineJoin.names[who])
+    or (type(v.n) == "string" and v.n ~= "" and v.n) or "A player"
+  if not want and who == P.HOST_SLOT then
+    endHolds("the host resumed")
+    P.deferred = nil
+  end
+  if want and who == P.HOST_SLOT and X4OnlineJoin and X4OnlineJoin.hsWait == 1 and not P.paused() then
+    P.deferred = name
+    P.by, P.byName = who, name
+    log(string.format("slot %s (%s) paused for its save; this game follows once its checkpoint is written", tostring(from), tostring(name)))
+    return
+  end
+  if not want and P.holding() then
+    P.notice()
+    log(string.format("slot %s resumed, but someone is joining: this game stays paused", tostring(from)))
+    return
+  end
+  if not want and P.by and who ~= P.by and who ~= P.HOST_SLOT then
+    log(string.format("slot %s resumed a pause of slot %s: ignored (only that player or the host resumes it)", tostring(from), tostring(P.by)))
+    return
+  end
+  if want then P.by, P.byName = who, name else P.by, P.byName = nil, nil end
+  P.pausedByHold = false
+  if P.paused() ~= want then
+    P.expect = want
+    P.stats.applied = P.stats.applied + 1
+    if want then pcall(Pause) else pcall(Unpause) end
+    pauseNotice(want and "paused" or "resumed", name)
+    log(string.format("slot %s (%s) %s, so this game does too", tostring(from), tostring(name), want and "paused" or "resumed"))
+  end
+end)

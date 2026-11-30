@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/mdscript[1]/cues[1]/cue[1]/actions[1]/do_else[2]/do_else[1]/do_else[1]/do_if[1][@value='not event.object.iscontrolentity and @event.object.role.hirable and @event.object.roleobject.isclass.station and event.object.$HiringFee?']/@value">not event.object.iscontrolentity and @event.object.role.hirable and @event.object.roleobject.isclass.station and event.object.$HiringFee? and not (@global.$X4O_SlotFac.indexof.{@event.object.roleobject.owner} gt 0)</replace>
+</diff>

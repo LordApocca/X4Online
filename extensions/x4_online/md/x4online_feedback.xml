@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Feedback" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="typeof @Globals.$stats != datatype.table">
+          <set_value name="Globals.$stats" exact="table[ $sent = 0, $got = 0 ]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Relay" instantiate="true">
+      <conditions>
+        <event_object_signalled object="player.galaxy" param="'X4O_Feedback'" />
+        <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param2" />
+        <set_value name="$o" exact="@$q.$o" />
+        <do_if value="@$o.exists">
+          <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$slot">
+            <param name="f" value="$o.owner" />
+          </run_actions>
+          <do_if value="$slot gt 0 and $slot != md.X4Online.Globals.$slot">
+            <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+              <param name="c" value="$o" />
+            </run_actions>
+            <set_value name="$d" exact="table[ $kind = @$q.$kind, $cat = @$q.$cat, $title = @$q.$title, $text = @$q.$text, $k = $k, $c = $o.idcode, $m = $o.macro.id, $money = @$q.$money, $fac = @$q.$fac.id ]" />
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $slot, $channel = 'fbk', $data = $d ]" />
+            <set_value name="Globals.$stats.$sent" operation="add" />
+            <set_value name="Globals.$stats.$lastSent" exact="table[ $slot = $slot, $kind = @$q.$kind, $title = @$q.$title, $n = $o.knownname ]" />
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Fbk" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'fbk'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+          <param name="k" value="@$q.$k" />
+          <param name="c" value="@$q.$c" />
+          <param name="m" value="@$q.$m" />
+        </run_actions>
+        <do_if value="@$q.$kind == 'ntf'">
+          <show_notification text="$q.$text" />
+        </do_if>
+        <do_else>
+          <set_value name="$title" exact="if @$q.$title then $q.$title else ''" />
+          <do_if value="@$x.exists">
+            <do_if value="@$q.$text">
+              <do_if value="@$q.$money or @$q.$fac">
+                <write_to_logbook category="upkeep" title="$title" text="$q.$text" interaction="showonmap" object="$x" faction="if @$q.$fac and @faction.{$q.$fac} then faction.{$q.$fac} else ''" money="if @$q.$money then ($q.$money)Cr else 0Cr" />
+              </do_if>
+              <do_elseif value="$q.$cat == 'general'">
+                <write_to_logbook category="general" title="$title" text="$q.$text" interaction="showonmap" object="$x" />
+              </do_elseif>
+              <do_else>
+                <write_to_logbook category="upkeep" title="$title" text="$q.$text" interaction="showonmap" object="$x" />
+              </do_else>
+            </do_if>
+            <do_else>
+              <do_if value="$q.$cat == 'general'">
+                <write_to_logbook category="general" title="$title" interaction="showonmap" object="$x" />
+              </do_if>
+              <do_else>
+                <write_to_logbook category="upkeep" title="$title" interaction="showonmap" object="$x" />
+              </do_else>
+            </do_else>
+          </do_if>
+          <do_else>
+            <do_if value="@$q.$text">
+              <write_to_logbook category="upkeep" title="$title" text="$q.$text" />
+            </do_if>
+            <do_else>
+              <write_to_logbook category="upkeep" title="$title" />
+            </do_else>
+          </do_else>
+        </do_else>
+        <set_value name="Globals.$stats.$got" operation="add" />
+        <set_value name="Globals.$stats.$last" exact="table[ $kind = @$q.$kind, $title = @$q.$title, $text = @$q.$text, $found = @$x.exists, $isStation = @$x.isclass.station, $money = @$q.$money, $fac = @$q.$fac, $from = event.param.$from ]" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

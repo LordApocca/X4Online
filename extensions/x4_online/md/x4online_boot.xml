@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Boot" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="After_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <delay exact="5s" />
+      <actions>
+        <signal_cue_instantly cue="md.X4Online.Load" param="'extensions.x4_online.lua.x4online_boot'" />
+        <raise_lua_event name="'MPT_F21.AfterLoad'" param="'after_load'" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

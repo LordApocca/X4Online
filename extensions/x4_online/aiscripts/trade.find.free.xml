@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/params[1]/param[6][@default='not this.isplayerowned']/@default">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/patch[1]/do_if[1][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[5][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_elseif[2]/do_if[1]/do_all[1]/find_sell_offer[1]/relativeprice[1][@tradepartner='if this.ship.isplayerowned then this.ship else null']/@tradepartner">if (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0) then this.ship else null</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[2]/do_all[1]/do_if[5]/do_if[1]/do_if[1][@value='not this.isplayerowned']/@value">not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_while[1]/do_if[2]/do_if[3]/do_all[1]/do_if[1]/do_if[1]/do_if[1][@value='(this.isplayerowned or not $skippricecheck?) and ($checkoffer.relativeprice le $selloffer.relativeprice)']/@value">((this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0) or not $skippricecheck?) and ($checkoffer.relativeprice le $selloffer.relativeprice)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[12][@value='$sellcurrentcargo_internal? and @$cargoforsale.count and not this.isplayerowned']/@value">$sellcurrentcargo_internal? and @$cargoforsale.count and not (this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[14]/do_if[2][@value='this.isplayerowned']/@value">(this.isplayerowned or @global.$X4O_SlotFac.indexof.{this.owner} gt 0)</replace>
+</diff>

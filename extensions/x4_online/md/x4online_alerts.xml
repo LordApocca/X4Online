@@ -1,0 +1,854 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Alerts" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+        <create_group groupname="global.$X4O_SlotShips" />
+      </actions>
+      <cues>
+        <cue name="On_Attacked" instantiate="true">
+          <conditions>
+            <event_object_attacked group="global.$X4O_SlotShips" />
+            <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+          </conditions>
+          <actions>
+            <run_actions ref="Warn">
+              <param name="ship" value="event.object" />
+              <param name="by" value="event.param" />
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $sent = 0, $got = 0 ]" />
+        </do_if>
+        <do_if value="not Globals.$at?">
+          <set_value name="Globals.$at" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$haltAt?">
+          <set_value name="Globals.$haltAt" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$bailFlown?">
+          <set_value name="Globals.$bailFlown" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$askAt?">
+          <set_value name="Globals.$askAt" exact="table[]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Warn" purpose="run_actions">
+      <params>
+        <param name="ship" />
+        <param name="by" default="null" />
+        <param name="sensed" default="false" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$sent" exact="false" />
+        <do_if value="@$ship.isoperational and (not Globals.$at.{$ship}? or player.age ge Globals.$at.{$ship} + global.$X4O_Rate.$alertRepeat)">
+          <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$slot">
+            <param name="f" value="$ship.owner" />
+          </run_actions>
+          <do_if value="$slot gt 0 and $slot != md.X4Online.Globals.$slot">
+            <set_value name="Globals.$at.{$ship}" exact="player.age" />
+            <run_actions ref="md.X4Online_Authority.Key_Of" result="$k">
+              <param name="c" value="$ship" />
+            </run_actions>
+            <set_value name="$ak" exact="null" />
+            <do_if value="@$by.exists">
+              <set_value name="$ak" exact="@md.X4Online_Share.Globals.$streamed.{$by}.$k" />
+              <do_if value="not $ak or $ak == ''">
+                <run_actions ref="md.X4Online_Authority.Key_Of" result="$ak">
+                  <param name="c" value="$by" />
+                </run_actions>
+              </do_if>
+            </do_if>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $slot, $channel = 'ntf', $data = table[ $n = $ship.knownname, $s = @$ship.sector.knownname, $a = if @$by.exists then $by.knownname else 'unknown', $af = if @$by.exists then $by.owner.knownname else 'unknown', $k = $k, $c = $ship.idcode, $m = $ship.macro.id, $ak = $ak, $ac = if $ak then @$by.idcode else null, $am = if $ak then @$by.macro.id else null, $hp = $ship.hullpercentage + @$ship.shieldpercentage, $ms = if @$ship.maxshield != 0 then 1 else 0, $v = if @$by.isvisitor then 1 else 0 ] ]" />
+            <set_value name="Globals.$stats.$sent" operation="add" />
+            <do_if value="$sensed">
+              <set_value name="Globals.$stats.$bySensing" exact="@Globals.$stats.$bySensing + 1" />
+            </do_if>
+            <set_value name="Globals.$stats.$lastSent" exact="table[ $n = $ship.knownname, $slot = $slot ]" />
+            <set_value name="$sent" exact="true" />
+          </do_if>
+        </do_if>
+        <return value="$sent" />
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$at" exact="table[]" />
+        <set_value name="Globals.$haltAt" exact="table[]" />
+      </actions>
+    </cue>
+
+    <cue name="Group_Tick" instantiate="true" checkinterval="10s">
+      <conditions>
+        <check_value value="(@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner') and @md.X4Online.Globals.$slot gt 0" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <clear_group group="global.$X4O_SlotShips" />
+        <do_for_each name="$slot" in="global.$X4O_Slots">
+          <do_if value="$slot != md.X4Online.Globals.$slot">
+            <run_actions ref="md.X4Online_Rules.Faction_Of_Slot" result="$f">
+              <param name="slot" value="$slot" />
+            </run_actions>
+            <do_if value="$f and $f != faction.player">
+              <find_ship name="$ships" space="player.galaxy" owner="$f" multiple="true" recursive="true" />
+              <do_for_each name="$s" in="$ships">
+                <do_if value="not md.X4Online_Authority.Globals.$parkedShip.{$s}? and not md.X4Online_Puppets.Globals.$gidOf.{$s}? and not (md.X4Online_Share.Globals.$mapPark? and md.X4Online_Share.Globals.$mapPark.{$s}?)">
+                  <add_to_group groupname="global.$X4O_SlotShips" object="$s" />
+                </do_if>
+              </do_for_each>
+            </do_if>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+
+    <cue name="Damage_Tick" instantiate="true" checkinterval="2s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="not Globals.$hp?">
+          <set_value name="Globals.$hp" exact="table[]" />
+        </do_if>
+        <do_for_each name="$ship" in="global.$X4O_SlotShips">
+          <do_if value="@$ship.isoperational">
+            <set_value name="$now" exact="$ship.hullpercentage + @$ship.shieldpercentage" />
+            <do_if value="Globals.$hp.{$ship}? and $now lt Globals.$hp.{$ship} - 0.5">
+              <run_actions ref="Warn">
+                <param name="ship" value="$ship" />
+                <param name="by" value="@$ship.lastattacker" />
+                <param name="sensed" value="true" />
+              </run_actions>
+            </do_if>
+            <set_value name="Globals.$hp.{$ship}" exact="$now" />
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+    <cue name="On_Ntf" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'ntf'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$o" exact="null" />
+        <do_if value="typeof @$q.$k == datatype.string and $q.$k != ''">
+          <run_actions ref="md.X4Online_Authority.Find_Local" result="$o">
+            <param name="k" value="$q.$k" />
+            <param name="c" value="@$q.$c" />
+            <param name="m" value="@$q.$m" />
+          </run_actions>
+        </do_if>
+        <set_value name="$by" exact="null" />
+        <do_if value="typeof @$q.$ak == datatype.string and $q.$ak != ''">
+          <run_actions ref="md.X4Online_Share.Puppet_Ship" result="$by">
+            <param name="k" value="$q.$ak" />
+          </run_actions>
+          <do_if value="not @$by.exists">
+            <run_actions ref="md.X4Online_Authority.Find_Local" result="$by">
+              <param name="k" value="$q.$ak" />
+              <param name="c" value="@$q.$ac" />
+              <param name="m" value="@$q.$am" />
+            </run_actions>
+          </do_if>
+        </do_if>
+        <do_if value="@$o.exists">
+          <run_actions ref="Owned_Attacked">
+            <param name="o" value="$o" />
+            <param name="by" value="$by" />
+            <param name="hp" value="@$q.$hp" />
+            <param name="ms" value="@$q.$ms" />
+            <param name="visitor" value="@$q.$v == 1" />
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="Attacked_Unseen">
+            <param name="q" value="$q" />
+            <param name="by" value="$by" />
+          </run_actions>
+        </do_else>
+        <set_value name="Globals.$stats.$got" operation="add" />
+        <set_value name="Globals.$stats.$last" exact="$q" />
+      </actions>
+    </cue>
+
+    <library name="Owned_Attacked" purpose="run_actions">
+      <params>
+        <param name="o" />
+        <param name="by" default="null" />
+        <param name="hp" default="null" />
+        <param name="ms" default="null" />
+        <param name="visitor" default="false" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$shown" exact="false" />
+        <set_value name="$actor" exact="@$o.controlentity.default" />
+        <set_value name="$hpNow" exact="if (typeof $hp).isnumeric then $hp else @$o.hullpercentage + @$o.shieldpercentage" />
+        <set_value name="$shielded" exact="if (typeof $ms).isnumeric then $ms != 0 else @$o.maxshield != 0" />
+        <set_value name="$fit" exact="@$o.isclass.defensible and not $o.ismasstraffic and not $o.isunit and not $o.isdeployable and not $o.isclass.buildstorage and $o != player.controlled" />
+        <set_value name="$due" exact="false" />
+        <set_value name="$low" exact="false" />
+        <do_if value="$fit and $actor and not @$by.isplayerowned">
+          <set_value name="$due" exact="not $actor.$NextAttackedMessage? or player.age ge $actor.$NextAttackedMessage" />
+          <set_value name="$low" exact="$visitor or ((not $o.commander or $o.commander == player.occupiedship) and $hpNow lt (95 + (55 * $shielded)))" />
+        </do_if>
+        <set_value name="Globals.$stats.$gate" exact="table[ $fit = $fit, $actor = $actor != null, $due = $due, $low = $low, $hp = $hpNow, $byOwn = @$by.isplayerowned == true ]" />
+        <do_if value="$due and $low">
+          <set_value name="$actor.$NextAttackedMessage" exact="player.age + global.$X4O_Rate.$attackedRepeat" />
+          <set_value name="$attacked" exact="$o" />
+          <do_if value="$attacked.sector">
+            <set_value name="$locationtext" exact="$attacked.sector.name" />
+          </do_if>
+          <do_elseif value="$attacked.zone.isclass.highway">
+            <substitute_text text="$locationtext" source="{1016,4}">
+              <replace string="'$CLUSTER$'" with="$attacked.zone.destination.sector.name" />
+            </substitute_text>
+          </do_elseif>
+          <do_else>
+            <set_value name="$locationtext" exact="''" />
+          </do_else>
+          <set_value name="$displayedattacker" exact="null" />
+          <do_if value="@$by.isoperational and not $by.isplayerowned">
+            <set_value name="$displayedattacker" exact="if $by.isclass.defensible then $by else @$by.defensible" />
+          </do_if>
+          <substitute_text text="$title" source="{1016,37}">
+            <replace string="'$ATTACKED$'" with="{1016,6}.[$attacked.name, $attacked.idcode]" />
+          </substitute_text>
+          <set_value name="$logtext" exact="[{1001,2943}, $locationtext]" />
+          <do_if value="$attacked.commander">
+            <append_list_elements name="$logtext" other="[{1001,1112}, {1016,6}.[$attacked.commander.name, $attacked.commander.idcode]]" />
+          </do_if>
+          <do_if value="@$displayedattacker">
+            <append_list_elements name="$logtext" other="[{1016,38}, {1016,6}.[$displayedattacker.name, $displayedattacker.idcode]]" />
+          </do_if>
+          <write_to_logbook category="upkeep" title="$title" text="$logtext" separator="{1001,120} + ' '" interaction="showonmap" object="$attacked" highlighted="true" />
+          <run_actions ref="Ticker">
+            <param name="title" value="$title" />
+            <param name="logtext" value="$logtext" />
+            <param name="on" value="notification.npc_under_attack.active" />
+            <param name="spaced" value="true" />
+          </run_actions>
+          <set_value name="Globals.$stats.$msg" exact="table[ $kind = 'attacked', $title = $title, $text = $logtext, $ticker = Globals.$stats.$tickerShown, $setting = notification.npc_under_attack.active, $o = $attacked, $by = @$displayedattacker, $at = player.age ]" />
+          <set_value name="$shown" exact="true" />
+        </do_if>
+        <return value="$shown" />
+      </actions>
+    </library>
+
+    <library name="Attacked_Unseen" purpose="run_actions">
+      <params>
+        <param name="q" />
+        <param name="by" default="null" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <substitute_text text="$title" source="{1016,37}">
+          <replace string="'$ATTACKED$'" with="{1016,6}.[@$q.$n, @$q.$c]" />
+        </substitute_text>
+        <set_value name="$logtext" exact="[{1001,2943}, if @$q.$s then $q.$s else '']" />
+        <do_if value="@$by.isoperational and not $by.isplayerowned">
+          <append_list_elements name="$logtext" other="[{1016,38}, {1016,6}.[$by.name, $by.idcode]]" />
+        </do_if>
+        <do_elseif value="not @$by.exists and @$q.$a and $q.$a != 'unknown'">
+          <append_list_elements name="$logtext" other="[{1016,38}, {1016,6}.[$q.$a, @$q.$ac]]" />
+        </do_elseif>
+        <write_to_logbook category="upkeep" title="$title" text="$logtext" separator="{1001,120} + ' '" highlighted="true" />
+        <run_actions ref="Ticker">
+          <param name="title" value="$title" />
+          <param name="logtext" value="$logtext" />
+          <param name="on" value="notification.npc_under_attack.active" />
+          <param name="spaced" value="true" />
+        </run_actions>
+        <set_value name="Globals.$stats.$msg" exact="table[ $kind = 'attacked', $title = $title, $text = $logtext, $ticker = Globals.$stats.$tickerShown, $setting = notification.npc_under_attack.active, $o = null, $by = null, $at = player.age ]" />
+      </actions>
+    </library>
+
+    <library name="Owned_Destroyed" purpose="run_actions">
+      <params>
+        <param name="n" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_if value="@$n.$sec.exists">
+          <set_value name="$locationtext" exact="$n.$sec.name" />
+        </do_if>
+        <do_elseif value="@$n.$hw.exists">
+          <substitute_text text="$locationtext" source="{1016,4}">
+            <replace string="'$CLUSTER$'" with="$n.$hw.name" />
+          </substitute_text>
+        </do_elseif>
+        <do_else>
+          <set_value name="$locationtext" exact="''" />
+        </do_else>
+        <set_value name="$killer" exact="@$n.$killer" />
+        <set_value name="$displayedkiller" exact="null" />
+        <do_if value="@$killer.isoperational and not $killer.isplayerowned">
+          <set_value name="$displayedkiller" exact="if $killer.isclass.defensible then $killer else @$killer.defensible" />
+        </do_if>
+        <substitute_text text="$logtitle" source="{1016,34}">
+          <replace string="'$KILLED$'" with="{1016,6}.[@$n.$name, @$n.$code]" />
+        </substitute_text>
+        <substitute_text text="$tickertitle" source="{1016,35}">
+          <replace string="'$KILLED$'" with="{1016,6}.[@$n.$name, @$n.$code]" />
+        </substitute_text>
+        <set_value name="$logtext" exact="[{1001,2943}, $locationtext]" />
+        <do_if value="@$n.$cmdName">
+          <append_list_elements name="$logtext" other="[{1001,1112}, {1016,6}.[$n.$cmdName, @$n.$cmdCode]]" />
+        </do_if>
+        <do_if value="@$displayedkiller">
+          <append_list_elements name="$logtext" other="[{1016,36}, {1016,6}.[$displayedkiller.name, $displayedkiller.idcode]]" />
+        </do_if>
+        <do_if value="@$n.$sec.exists and typeof @$n.$pos == datatype.position">
+          <write_to_logbook category="upkeep" title="$logtitle" text="$logtext" separator="{1001,120} + ' '" interaction="showlocationonmap" object="$n.$sec" position="$n.$pos" highlighted="true" />
+        </do_if>
+        <do_else>
+          <write_to_logbook category="upkeep" title="$logtitle" text="$logtext" separator="{1001,120} + ' '" highlighted="true" />
+        </do_else>
+        <run_actions ref="Ticker">
+          <param name="title" value="$tickertitle" />
+          <param name="logtext" value="$logtext" />
+          <param name="on" value="(@$n.$ship and notification.ship_destroyed.active) or (@$n.$station and notification.station_destroyed.active)" />
+        </run_actions>
+        <set_value name="Globals.$stats.$msg" exact="table[ $kind = 'destroyed', $title = $logtitle, $text = $logtext, $ticker = Globals.$stats.$tickerShown, $o = null, $by = @$displayedkiller, $at = player.age ]" />
+      </actions>
+    </library>
+
+    <library name="Ticker" purpose="run_actions">
+      <params>
+        <param name="title" />
+        <param name="logtext" />
+        <param name="on" />
+        <param name="spaced" default="false" />
+      </params>
+      <actions>
+        <set_value name="Globals.$stats.$tickerShown" exact="false" />
+        <set_value name="$next" exact="if $spaced then @md.Notifications.PlayerOwnedAttacked.$NextNotification else null" />
+        <do_if value="$on and (not $next or player.age ge $next)">
+          <do_if value="$spaced">
+            <set_value name="md.Notifications.PlayerOwnedAttacked.$NextNotification" exact="player.age + global.$X4O_Rate.$attackedNotice" />
+          </do_if>
+          <set_value name="$tickertext" exact="$logtext.clone" />
+          <set_value name="$tickertext.{1}" operation="insert" exact="$title" />
+          <set_value name="$tickertext.{2}" operation="insert" exact="''" />
+          <show_notification text="$tickertext" priority="2" />
+          <set_value name="Globals.$stats.$tickerShown" exact="true" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Halt_Groups">
+      <actions>
+        <do_if value="not global.$X4O_Puppets?">
+          <create_group groupname="global.$X4O_Puppets" />
+        </do_if>
+      </actions>
+      <cues>
+        <cue name="On_Puppet_Halt" instantiate="true">
+          <conditions>
+            <check_any>
+              <event_object_signalled group="global.$X4O_Puppets" param="'halt'" />
+              <event_object_signalled group="global.$X4O_Puppets" param="'proceed'" />
+            </check_any>
+            <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+          </conditions>
+          <actions>
+            <run_actions ref="Hand_Signal">
+              <param name="ship" value="event.object" />
+              <param name="what" value="event.param" />
+              <param name="by" value="event.param2" />
+              <param name="mode" value="event.param3" />
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <library name="Hand_Signal" purpose="run_actions">
+      <params>
+        <param name="ship" />
+        <param name="what" />
+        <param name="by" default="null" />
+        <param name="mode" default="null" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$sent" exact="false" />
+        <run_actions ref="md.X4Online_Authority.Runner_Of" result="$to">
+          <param name="o" value="$ship" />
+        </run_actions>
+        <do_if value="@$ship.isoperational and $to gt 0 and $to != md.X4Online.Globals.$slot and typeof $what == datatype.string">
+          <set_value name="$rk" exact="'$' + $what" />
+          <do_if value="not Globals.$haltAt.{$ship}?">
+            <set_value name="Globals.$haltAt.{$ship}" exact="table[]" />
+          </do_if>
+          <do_if value="not Globals.$haltAt.{$ship}.{$rk}? or player.age ge Globals.$haltAt.{$ship}.{$rk} + global.$X4O_Rate.$haltRepeat">
+            <set_value name="Globals.$haltAt.{$ship}.{$rk}" exact="player.age" />
+            <run_actions ref="md.X4Online_Authority.Ref" result="$t">
+              <param name="c" value="$ship" />
+            </run_actions>
+            <set_value name="$b" exact="null" />
+            <do_if value="@$by.exists">
+              <run_actions ref="md.X4Online_Authority.Ref" result="$b">
+                <param name="c" value="$by" />
+              </run_actions>
+            </do_if>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'hsg', $data = table[ $w = $what, $t = $t, $b = $b, $md = if typeof $mode == datatype.string then $mode else '' ] ]" />
+            <set_value name="Globals.$stats.$hsgSent" exact="@Globals.$stats.$hsgSent + 1" />
+            <set_value name="$sent" exact="true" />
+          </do_if>
+        </do_if>
+        <return value="$sent" />
+      </actions>
+    </library>
+
+    <library name="Hand_Bail" purpose="run_actions">
+      <params>
+        <param name="ship" />
+        <param name="by" />
+      </params>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$sent" exact="false" />
+        <run_actions ref="md.X4Online_Authority.Runner_Of" result="$to">
+          <param name="o" value="$ship" />
+        </run_actions>
+        <do_if value="@$ship.isoperational and @$by.isoperational and $to gt 0 and $to != md.X4Online.Globals.$slot">
+          <do_if value="not Globals.$haltAt.{$ship}?">
+            <set_value name="Globals.$haltAt.{$ship}" exact="table[]" />
+          </do_if>
+          <do_if value="not Globals.$haltAt.{$ship}.{'$shouldwebail'}? or player.age ge Globals.$haltAt.{$ship}.{'$shouldwebail'} + global.$X4O_Rate.$bailRepeat">
+            <set_value name="Globals.$haltAt.{$ship}.{'$shouldwebail'}" exact="player.age" />
+            <run_actions ref="md.X4Online_Authority.Ref" result="$t">
+              <param name="c" value="$ship" />
+            </run_actions>
+            <run_actions ref="md.X4Online_Authority.Ref" result="$b">
+              <param name="c" value="$by" />
+            </run_actions>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $to, $channel = 'hsg', $data = table[ $w = 'shouldwebail', $t = $t, $b = $b, $md = '', $fl = if $by == player.occupiedship then 1 else 0 ] ]" />
+            <set_value name="Globals.$stats.$bailSent" exact="@Globals.$stats.$bailSent + 1" />
+            <set_value name="$sent" exact="true" />
+          </do_if>
+        </do_if>
+        <return value="$sent" />
+      </actions>
+    </library>
+
+    <cue name="On_Hsg" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hsg'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$x" exact="null" />
+        <set_value name="$by" exact="null" />
+        <do_if value="typeof @$q.$t == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Ref_In" result="$x">
+            <param name="r" value="$q.$t" />
+          </run_actions>
+        </do_if>
+        <do_if value="typeof @$q.$b == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Ref_In" result="$by">
+            <param name="r" value="$q.$b" />
+          </run_actions>
+        </do_if>
+        <set_value name="$mode" exact="if typeof @$q.$md == datatype.string and $q.$md != '' then $q.$md else null" />
+        <set_value name="$puppet" exact="@$x.exists and md.X4Online_Puppets.Globals.$gidOf? and md.X4Online_Puppets.Globals.$gidOf.{$x}?" />
+        <set_value name="$done" exact="false" />
+        <do_if value="@$x.isoperational and not $puppet">
+          <set_value name="$flown" exact="$x == player.occupiedship" />
+          <do_if value="$q.$w == 'proceed'">
+            <do_if value="$flown and @$by.exists and @player.entity.$haltedby == $by">
+              <remove_value name="player.entity.$haltedby" />
+            </do_if>
+            <signal_objects object="$x" param="'proceed'" param2="$by" />
+            <set_value name="$done" exact="true" />
+          </do_if>
+          <do_elseif value="$q.$w == 'halt' and (@$by.exists or $flown)">
+            <do_if value="$flown and @$by.exists">
+              <do_if value="$mode == 'policehalt'">
+                <set_value name="player.entity.$haltedby" exact="$by" />
+                <signal_cue_instantly cue="Haltedby_Clear" param="$by" />
+              </do_if>
+              <do_if value="@$by.pilot.exists and ($mode == 'policehalt' or $mode == 'piratehalt')">
+                <signal_cue_instantly cue="Halt_Voice" param="table[ $npc = $by.pilot, $line = if $mode == 'policehalt' then 11202 else 11301, $caption = {1016,6}.[$by.knownname, $by.idcode] ]" />
+              </do_if>
+            </do_if>
+            <signal_objects object="$x" param="'halt'" param2="$by" param3="$mode" />
+            <set_value name="$done" exact="true" />
+          </do_elseif>
+          <do_elseif value="$q.$w == 'shouldwebail' and @$by.exists">
+            <set_value name="$bp" exact="if typeof @$q.$b.$k == datatype.string and md.X4Online_Puppets.Globals.$byKey? and md.X4Online_Puppets.Globals.$byKey.{'$' + $q.$b.$k}? then @md.X4Online_Puppets.Globals.$puppets.{md.X4Online_Puppets.Globals.$byKey.{'$' + $q.$b.$k}}.$ship else null" />
+            <do_if value="@$bp.isoperational">
+              <set_value name="$by" exact="$bp" />
+            </do_if>
+            <run_actions ref="md.X4Online_Fwd.Is_Copy" result="$xcopy">
+              <param name="s" value="$x" />
+            </run_actions>
+            <do_if value="not $xcopy and @$by.isoperational">
+              <do_if value="@$q.$fl == 1">
+                <set_value name="Globals.$bailFlown.{$x}" exact="true" />
+              </do_if>
+              <signal_objects object="player.galaxy" param="$by" param2="$x" param3="'shouldwebail'" />
+              <set_value name="Globals.$stats.$bailGot" exact="@Globals.$stats.$bailGot + 1" />
+              <set_value name="$done" exact="true" />
+            </do_if>
+          </do_elseif>
+        </do_if>
+        <set_value name="Globals.$stats.$hsgGot" exact="@Globals.$stats.$hsgGot + 1" />
+        <set_value name="Globals.$stats.$hsgLast" exact="table[ $w = @$q.$w, $mode = $mode, $found = @$x.exists, $by = @$by.exists, $done = $done, $from = event.param.$from ]" />
+      </actions>
+    </cue>
+
+    <cue name="On_Answer" instantiate="true">
+      <conditions>
+        <event_object_signalled object="player.galaxy" param="'X4O_Answer'" />
+        <check_value value="@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param2" />
+        <set_value name="$slot" exact="0" />
+        <do_if value="@$q.$by.exists">
+          <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$slot">
+            <param name="f" value="$q.$by.owner" />
+          </run_actions>
+        </do_if>
+        <do_if value="$slot gt 0 and $slot != md.X4Online.Globals.$slot and @$q.$o.exists and @$q.$line">
+          <run_actions ref="md.X4Online_Authority.Ref" result="$t">
+            <param name="c" value="$q.$o" />
+          </run_actions>
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $slot, $channel = 'hsl', $data = table[ $t = $t, $line = $q.$line, $md = if typeof @$q.$mode == datatype.string then $q.$mode else '' ] ]" />
+          <set_value name="Globals.$stats.$ansSent" exact="@Globals.$stats.$ansSent + 1" />
+          <set_value name="Globals.$stats.$ansSentLast" exact="table[ $slot = $slot, $line = $q.$line, $n = $q.$o.knownname ]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Hsl" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hsl'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$x" exact="null" />
+        <do_if value="typeof @$q.$t == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Ref_In" result="$x">
+            <param name="r" value="$q.$t" />
+          </run_actions>
+        </do_if>
+        <set_value name="$npc" exact="@$x.pilot" />
+        <do_if value="@$npc.exists and @$q.$line">
+          <signal_cue_instantly cue="Halt_Voice" param="table[ $npc = $npc, $line = $q.$line, $caption = {1016,6}.[$x.knownname, $x.idcode], $answer = true ]" />
+        </do_if>
+        <set_value name="Globals.$stats.$ansGot" exact="@Globals.$stats.$ansGot + 1" />
+        <set_value name="Globals.$stats.$ansLast" exact="table[ $line = @$q.$line, $mode = @$q.$md, $found = @$x.exists == true, $npc = @$npc.exists == true, $n = @$x.knownname, $conv = player.isinconversation, $from = event.param.$from ]" />
+      </actions>
+    </cue>
+
+    <cue name="On_Ask_Owner" instantiate="true">
+      <conditions>
+        <event_object_signalled object="player.galaxy" param="'X4O_AskOwner'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param2" />
+        <set_value name="$x" exact="@$q.$o" />
+        <set_value name="$sent" exact="false" />
+        <do_if value="(@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner') and @$x.isoperational">
+          <run_actions ref="md.X4Online_Fwd.Is_Copy" result="$copy">
+            <param name="s" value="$x" />
+          </run_actions>
+          <run_actions ref="md.X4Online_Authority.Slot_Of_Faction" result="$owner">
+            <param name="f" value="$x.owner" />
+          </run_actions>
+          <do_if value="not $copy and $owner gt 0 and $owner != md.X4Online.Globals.$slot">
+            <run_actions ref="md.X4Online_Authority.Ref" result="$t">
+              <param name="c" value="$x" />
+            </run_actions>
+            <set_value name="$b" exact="null" />
+            <do_if value="@$q.$by.exists">
+              <run_actions ref="md.X4Online_Authority.Ref" result="$b">
+                <param name="c" value="$q.$by" />
+              </run_actions>
+            </do_if>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $owner, $channel = 'hsq', $data = table[ $t = $t, $b = $b, $md = '%s'.[@$q.$mode], $il = if @$q.$il == 1 then 1 else 0 ] ]" />
+            <set_value name="Globals.$askAt.{$x}" exact="player.age" />
+            <set_value name="Globals.$stats.$askSent" exact="@Globals.$stats.$askSent + 1" />
+            <set_value name="$sent" exact="true" />
+          </do_if>
+        </do_if>
+        <do_if value="not $sent and @$x.exists">
+          <signal_cue_instantly cue="Answer_Later" param="table[ $x = $x, $r = null ]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Answer_Later" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="100ms" />
+      <actions>
+        <do_if value="@event.param.$x.exists">
+          <signal_objects object="event.param.$x" param="'X4O_OwnerAnswer'" param2="event.param.$r" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Hsa" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hsa'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$x" exact="null" />
+        <do_if value="typeof @$q.$t == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Ref_In" result="$x">
+            <param name="r" value="$q.$t" />
+          </run_actions>
+        </do_if>
+        <do_if value="@$x.isoperational">
+          <signal_cue_instantly cue="Answer_Later" param="table[ $x = $x, $r = if typeof @$q.$r == datatype.list and @$q.$r.count == 2 then $q.$r else null ]" />
+        </do_if>
+        <set_value name="Globals.$stats.$askLast" exact="table[ $found = @$x.exists, $r = @$q.$r, $from = event.param.$from ]" />
+      </actions>
+    </cue>
+
+    <cue name="On_Hsq" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'hsq'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$q" exact="event.param.$data" />
+        <set_value name="$x" exact="null" />
+        <set_value name="$by" exact="null" />
+        <do_if value="typeof @$q.$t == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Find_Local" result="$x">
+            <param name="k" value="@$q.$t.$k" />
+            <param name="c" value="@$q.$t.$c" />
+            <param name="m" value="@$q.$t.$m" />
+          </run_actions>
+        </do_if>
+        <do_if value="typeof @$q.$b == datatype.table">
+          <run_actions ref="md.X4Online_Authority.Ref_In" result="$by">
+            <param name="r" value="$q.$b" />
+          </run_actions>
+        </do_if>
+        <set_value name="$mode" exact="@$q.$md" />
+        <set_value name="$asked" exact="false" />
+        <do_if value="@$x.exists and $x.owner == faction.player and ($mode == 'policehalt' or $mode == 'piratehalt')">
+          <set_value name="$npc" exact="@$x.pilot" />
+          <set_value name="$ask" exact="@$x.signal.{$mode}.shouldaskplayer and ($mode == 'piratehalt' or @$q.$il == 1)" />
+          <do_if value="$ask and @$npc.isclass.npc and not player.isinconversation and not (@global.$NextPlayerInteraction gt player.age + 10s)">
+            <signal_cue_instantly cue="Ask_Player" param="table[ $x = $x, $npc = $npc, $mode = $mode, $by = $by, $to = event.param.$from, $t = $q.$t ]" />
+            <set_value name="$asked" exact="true" />
+          </do_if>
+          <do_else>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = event.param.$from, $channel = 'hsa', $data = table[ $t = $q.$t, $r = if @$x.signal.{$mode}.response.id then [$x.signal.{$mode}.response.id, $x.signal.{$mode}.response.name] else null ] ]" />
+          </do_else>
+        </do_if>
+        <do_else>
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = event.param.$from, $channel = 'hsa', $data = table[ $t = @$q.$t, $r = null ] ]" />
+        </do_else>
+        <set_value name="Globals.$stats.$hsqLast" exact="table[ $found = @$x.exists, $mode = $mode, $asked = $asked, $from = event.param.$from ]" />
+      </actions>
+    </cue>
+
+    <cue name="Ask_Player" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$q" exact="event.param" />
+        <set_value name="$npc" exact="$q.$npc" />
+        <set_value name="$x" exact="$q.$x" />
+        <set_value name="$cs" exact="null" />
+        <set_value name="$clicked" exact="false" />
+        <set_value name="$byFac" exact="if @$q.$by.exists then $q.$by.owner.name else ''" />
+        <do_if value="$q.$mode == 'policehalt'">
+          <set_value name="$title" exact="{1036, 111}" />
+          <set_value name="$text" exact="{1036, 113}.[$x.name, $x.idcode, @$x.sector.name, $byFac]" />
+          <set_value name="$caption" exact="{1015, 264} + ' - ' + {1016,6}.[$x.knownname, $x.idcode]" />
+          <set_value name="$line" exact="11211" />
+        </do_if>
+        <do_else>
+          <set_value name="$title" exact="{1036, 101}" />
+          <set_value name="$text" exact="{1036, 103}.[$x.name, $x.idcode, @$x.sector.name, $byFac, @$q.$by.name, @$q.$by.idcode]" />
+          <set_value name="$caption" exact="{1015, 265} + ' - ' + {1016,6}.[$x.knownname, $x.idcode]" />
+          <set_value name="$line" exact="6001" />
+        </do_else>
+        <set_value name="global.$NextPlayerInteraction" exact="[@global.$NextPlayerInteraction, player.age].max + 10.5s" />
+        <show_notification text="$title + '\n' + $text" priority="8" />
+        <play_cutscene result="$cs" key="if @$npc.room.iswalkable and @$npc.facecutscene then $npc.facecutscene else 'ShowPilot'" targetmonitor="true" timeout="10.1s" caption="$caption" sound="notification_conversationstart">
+          <interaction text="{1015, 35}.[$x.idcode, $x.name]" param="$npc" param2="'g_playerownedship_inspected'" />
+          <param name="npcref" object="$npc" />
+        </play_cutscene>
+        <set_value name="Globals.$stats.$asked" exact="@Globals.$stats.$asked + 1" />
+        <do_if value="not $cs">
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $q.$to, $channel = 'hsa', $data = table[ $t = $q.$t, $r = null ] ]" />
+          <cancel_cue cue="this" />
+        </do_if>
+      </actions>
+      <cues>
+        <cue name="Ask_Started">
+          <conditions>
+            <event_cutscene_started cutscene="$cs" />
+          </conditions>
+          <cues>
+            <cue name="Ask_Speak">
+              <delay exact="1ms" />
+              <actions>
+                <do_if value="@$npc.exists">
+                  <speak actor="$npc" page="$npc.page" line="$line" priority="98" />
+                </do_if>
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+        <cue name="Ask_Clicked">
+          <conditions>
+            <event_player_interaction param="$npc" />
+          </conditions>
+          <actions>
+            <set_value name="$clicked" exact="true" />
+            <do_if value="$cs">
+              <stop_cutscene cutscene="$cs" />
+            </do_if>
+            <start_conversation actor="$npc" conversation="InteractiveEventContinued" convparam="'g_playerownedship_inspected'" />
+          </actions>
+          <cues>
+            <cue name="Ask_Chosen">
+              <conditions>
+                <check_any>
+                  <event_conversation_next_section actor="$npc" section="g_interactionresult" />
+                  <event_conversation_finished actor="$npc" />
+                </check_any>
+              </conditions>
+              <actions>
+                <set_value name="$r" exact="if event.name == 'event_conversation_next_section' and typeof @event.param2 == datatype.list then event.param2 else null" />
+                <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $q.$to, $channel = 'hsa', $data = table[ $t = $q.$t, $r = $r ] ]" />
+                <set_value name="Globals.$stats.$answered" exact="@Globals.$stats.$answered + 1" />
+                <cancel_cue cue="Ask_Player" />
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+        <cue name="Ask_Unanswered">
+          <conditions>
+            <event_cutscene_stopped cutscene="$cs" />
+            <check_value value="not $clicked" />
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = $q.$to, $channel = 'hsa', $data = table[ $t = $q.$t, $r = null ] ]" />
+            <cancel_cue cue="Ask_Player" />
+          </actions>
+        </cue>
+        <cue name="Ask_End">
+          <delay exact="2min" />
+          <actions>
+            <cancel_cue cue="Ask_Player" />
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <cue name="Haltedby_Clear" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="2min" />
+      <actions>
+        <do_if value="@player.entity.$haltedby == event.param">
+          <remove_value name="player.entity.$haltedby" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Halt_Voice" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <actions>
+        <set_value name="$npc" exact="event.param.$npc" />
+        <set_value name="$line" exact="event.param.$line" />
+        <set_value name="$cs" exact="null" />
+        <do_if value="@event.param.$answer and player.isinconversation">
+          <add_npc_line line="$line" />
+          <cancel_cue cue="this" />
+        </do_if>
+        <do_elseif value="not @$npc.isclass.npc or player.isinconversation or @global.$NextPlayerInteraction gt player.age">
+          <cancel_cue cue="this" />
+        </do_elseif>
+        <do_elseif value="$npc.isinspeakrange">
+          <set_value name="global.$NextPlayerInteraction" exact="player.age + 10.5s" />
+          <signal_objects object="player.entity" param="'npc_usecase'" param2="table[ $name = 'player.interaction', $priority = 99, $speakpriority = 98, $actors = table[ $Captain = $npc ], $script = [ table[ $actor = '$Captain', $lookat = 'player', $speak = [$npc.page, $line] ] ] ]" />
+          <cancel_cue cue="this" />
+        </do_elseif>
+        <do_else>
+          <set_value name="global.$NextPlayerInteraction" exact="player.age + 10.5s" />
+          <play_cutscene result="$cs" key="if @$npc.room.iswalkable and @$npc.facecutscene then $npc.facecutscene else 'ShowPilot'" targetmonitor="true" timeout="4.1s" caption="event.param.$caption" sound="notification_conversationstart">
+            <param name="npcref" object="$npc" />
+          </play_cutscene>
+          <do_if value="not $cs">
+            <cancel_cue cue="this" />
+          </do_if>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="Halt_Voice_Started">
+          <conditions>
+            <event_cutscene_started cutscene="$cs" />
+          </conditions>
+          <cues>
+            <cue name="Halt_Voice_Speak">
+              <delay exact="1ms" />
+              <actions>
+                <do_if value="@$npc.exists">
+                  <speak actor="$npc" page="$npc.page" line="$line" priority="98" />
+                </do_if>
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+        <cue name="Halt_Voice_End">
+          <delay exact="15s" />
+          <actions>
+            <cancel_cue cue="parent" />
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+  </cues>
+</mdscript>

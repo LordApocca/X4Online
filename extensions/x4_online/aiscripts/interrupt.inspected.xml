@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/interrupts[1]/library[1]/handler[1]/actions[1]/run_interrupt_script[1][@name=&quot;'lib.respond.inspected'&quot;]/@name">if (not this.ship.isplayerowned and @global.$X4O_SlotFac.indexof.{@this.ship.owner} gt 0) then 'lib.x4o.respond.owner' else 'lib.respond.inspected'</replace>
+</diff>

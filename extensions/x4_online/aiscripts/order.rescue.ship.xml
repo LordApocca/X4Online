@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <replace sel="/aiscript[1]/order[1]/params[1]/param[2][@default='not this.ship.isplayerowned']/@default">not (this.ship.isplayerowned or @global.$X4O_SlotFac.indexof.{this.ship.owner} gt 0)</replace>
+  <replace sel="/aiscript[1]/attention[1]/actions[1]/do_if[23]/signal_objects[1][@chance='if @global.$SuppressCommChatter then 0 else 100']/@chance">(if @global.$SuppressCommChatter then 0 else 100) * (if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100) / 100</replace>
+  <add sel="/aiscript[1]/attention[1]/actions[1]/do_else[2]/do_if[1]/signal_objects[1]" type="@chance">(if @global.$X4O_SlotFac.indexof.{@this.assignedcontrolled.owner} gt 0 then 0 else 100)</add>
+</diff>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_History" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$own" exact="false" />
+        <set_value name="$ownInbox" exact="false" />
+        <set_value name="$ownTx" exact="false" />
+      </actions>
+    </cue>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$own" exact="@md.X4Online_Join.Globals.$ownLog == 1" />
+        <remove_value name="md.X4Online_Join.Globals.$ownLog" />
+        <set_value name="Globals.$ownInbox" exact="@md.X4Online_Join.Globals.$ownInbox == 1" />
+        <remove_value name="md.X4Online_Join.Globals.$ownInbox" />
+        <set_value name="Globals.$ownTx" exact="@md.X4Online_Join.Globals.$ownTx == 1" />
+        <remove_value name="md.X4Online_Join.Globals.$ownTx" />
+      </actions>
+    </cue>
+
+    <cue name="Own_History" instantiate="true" checkinterval="2s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @md.X4Online.Globals.$slot gt 0 and md.X4Online_Join.Globals.$loadedAt? and @player.entity.$x4o_since != (if @Globals.$ownTx then 0 else (md.X4Online_Join.Globals.$loadedAt / 1s)i + 1)" />
+      </conditions>
+      <actions>
+        <set_value name="player.entity.$x4o_since" exact="if @Globals.$ownTx then 0 else (md.X4Online_Join.Globals.$loadedAt / 1s)i + 1" />
+        <do_if value="not @Globals.$ownInbox">
+          <raise_lua_event name="'X4Online.OwnInbox'" param="player.entity.$x4o_since" />
+        </do_if>
+        <do_if value="not @Globals.$own">
+          <raise_lua_event name="'X4Online.OwnHistory'" param="player.entity.$x4o_since" />
+          <debug_text text="'[X4Online] history: the logbook, transaction log and player alerts from before game time %s s belong to the host'.[player.entity.$x4o_since]" filter="general" />
+        </do_if>
+        <do_else>
+          <debug_text text="'[X4Online] history: the logbook and player alerts are this player\'s own (the join save carried them); the transaction log shown from game time %s s (0: all of it, this player\'s own)'.[player.entity.$x4o_since]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <cue name="On_Inbox" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'X4Online_History'" control="'Inbox'" />
+        <check_value value="@md.X4Online.Globals.$role == 'joiner' and @event.param3.$id gt 0" />
+      </conditions>
+      <actions>
+        <do_if value="typeof @Globals.$inbox != datatype.table">
+          <set_value name="Globals.$inbox" exact="table[ $asked = 0, $removed = 0 ]" />
+        </do_if>
+        <set_value name="Globals.$inbox.$asked" exact="Globals.$inbox.$asked + 1" />
+        <remove_message id="(event.param3.$id)i" />
+        <set_value name="Globals.$inbox.$removed" exact="Globals.$inbox.$removed + 1" />
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

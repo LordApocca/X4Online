@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Rescue" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="$hold" exact="false" />
+        <set_value name="$rescues" exact="0" />
+        <set_value name="$last" exact="null" />
+        <set_value name="$guard" exact="table[]" />
+        <set_value name="$guardEjects" exact="0" />
+      </actions>
+    </cue>
+
+    <cue name="Ejected" instantiate="true">
+      <conditions>
+        <event_player_ejected />
+        <check_value value="md.X4Online.Globals.$role? and md.X4Online.Globals.$role != 'none' and not Globals.$hold" />
+      </conditions>
+      <actions>
+        <run_actions ref="From_Suit">
+          <param name="suit" value="player.spacesuit" />
+        </run_actions>
+      </actions>
+    </cue>
+
+    <cue name="Guard" instantiate="true" checkinterval="200ms">
+      <conditions>
+        <check_value value="md.X4Online.Globals.$role? and md.X4Online.Globals.$role != 'none' and not Globals.$hold" />
+      </conditions>
+      <actions>
+        <run_actions ref="Guard_Now" />
+      </actions>
+    </cue>
+
+    <library name="Guard_Now" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$guard?">
+          <set_value name="Globals.$guard" exact="table[]" />
+        </do_if>
+        <set_value name="$want" exact="table[]" />
+        <set_value name="$seat" exact="@player.occupiedship" />
+        <do_if value="@$seat.isclass.spacesuit">
+          <set_value name="$want.{$seat}" exact="true" />
+        </do_if>
+        <do_if value="md.X4Online_State.Registry.$aboard?">
+          <do_for_each name="$k" valuename="$v" in="md.X4Online_State.Registry.$aboard">
+            <do_if value="@$k.isoperational and $k != $seat and $k.owner == faction.player and not @md.X4Online_Authority.Globals.$parkedShip.{$k}">
+              <set_value name="$want.{$k}" exact="true" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_for_each name="$k" valuename="$v" in="$want">
+          <do_if value="not Globals.$guard.{$k}?">
+            <set_object_min_hull object="$k" exact="1" />
+            <set_value name="Globals.$guard.{$k}" exact="1" />
+          </do_if>
+          <do_if value="Globals.$guard.{$k} == 1 and $k.hullpercentage le 1.5 and (not Globals.$guardAt? or player.age ge Globals.$guardAt + global.$X4O_Rate.$rescueGuardEvery)">
+            <set_value name="Globals.$guardAt" exact="player.age" />
+            <set_value name="Globals.$guardEjects" exact="@Globals.$guardEjects + 1" />
+            <do_if value="$k == $seat">
+              <debug_text text="'[X4Online] rescue: guard: the player suit is at its floor in %s: protected, to a ship'.[@player.sector.knownname]" filter="general" />
+              <run_actions ref="From_Suit">
+                <param name="suit" value="$k" />
+              </run_actions>
+            </do_if>
+            <do_else>
+              <debug_text text="'[X4Online] rescue: guard: %s, which the player is aboard, is at its floor: the player ejects'.[$k.knownname]" filter="general" />
+              <set_value name="Globals.$dying" exact="$k" />
+              <teleport_player_to_spacesuit emergency="true" instant="true" />
+            </do_else>
+          </do_if>
+        </do_for_each>
+        <set_value name="$drop" exact="[]" />
+        <do_for_each name="$k" valuename="$v" in="Globals.$guard">
+          <do_if value="not $want.{$k}?">
+            <append_to_list name="$drop" exact="$k" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$k" in="$drop">
+          <do_if value="@$k.exists and Globals.$guard.{$k} == 1">
+            <set_object_min_hull object="$k" exact="0" />
+          </do_if>
+          <remove_value name="Globals.$guard.{$k}" />
+        </do_for_each>
+      </actions>
+    </library>
+
+    <library name="From_Suit" purpose="run_actions">
+      <params>
+        <param name="suit" />
+      </params>
+      <actions>
+        <do_if value="$suit">
+          <set_object_min_hull object="$suit" exact="100" />
+          <pause_spacesuit_oxygen object="$suit" />
+          <do_if value="not Globals.$guard?">
+            <set_value name="Globals.$guard" exact="table[]" />
+          </do_if>
+          <set_value name="Globals.$guard.{$suit}" exact="100" />
+        </do_if>
+        <run_actions ref="Rescue_Ship" result="$ship" />
+        <debug_text text="'[X4Online] rescue: the player ejected in %s (suit %s); going to %s'.[@player.sector.knownname, $suit != null, if $ship then $ship.knownname else 'no ship: the suit stays immortal']" filter="general" />
+        <do_if value="$ship">
+          <signal_cue_instantly cue="Go" param="table[ $ship = $ship, $suit = $suit ]" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$last" exact="table[ $ship = null, $suit = $suit, $at = player.age, $how = 'no ship' ]" />
+          <show_notification text="'X4 Online: your ship was destroyed and you have no other ship to go to. Your suit is protected.'" />
+        </do_else>
+      </actions>
+    </library>
+
+    <cue name="Go" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="1s" />
+      <actions>
+        <set_value name="$r" exact="event.param" />
+        <do_if value="@$r.$ship.isoperational and player.spacesuit">
+          <run_actions ref="md.X4Online_Join.Free_Seat">
+            <param name="ship" value="$r.$ship" />
+          </run_actions>
+          <teleport_player object="$r.$ship" control="true" instant="true" force="true" />
+        </do_if>
+        <signal_cue_instantly cue="Done" param="$r" />
+      </actions>
+    </cue>
+
+    <cue name="Done" instantiate="true">
+      <conditions>
+        <event_cue_signalled />
+      </conditions>
+      <delay exact="2s" />
+      <actions>
+        <set_value name="$r" exact="event.param" />
+        <do_if value="player.occupiedship == $r.$ship">
+          <set_value name="Globals.$rescues" operation="add" />
+          <remove_value name="Globals.$dying" />
+          <set_value name="Globals.$last" exact="table[ $ship = $r.$ship, $suit = $r.$suit, $at = player.age, $how = 'teleported' ]" />
+          <do_if value="@$r.$suit.exists">
+            <set_object_min_hull object="$r.$suit" exact="0" />
+          </do_if>
+          <show_notification text="'X4 Online: your ship was destroyed; you were taken to %s.'.[$r.$ship.knownname]" />
+          <debug_text text="'[X4Online] rescue: the player is in %s'.[$r.$ship.knownname]" filter="general" />
+        </do_if>
+        <do_else>
+          <set_value name="Globals.$last" exact="table[ $ship = $r.$ship, $suit = $r.$suit, $at = player.age, $how = 'teleport failed' ]" />
+          <debug_text text="'[X4Online] rescue: =ERROR= the teleport to %s failed (in %s); the suit stays immortal'.[@$r.$ship.knownname, @player.occupiedship.knownname]" filter="general" />
+        </do_else>
+      </actions>
+    </cue>
+
+    <library name="Rescue_Ship" purpose="run_actions">
+      <actions>
+        <set_value name="$best" exact="null" />
+        <set_value name="$where" exact="player.entity" />
+        <do_if value="player.sector">
+          <find_ship name="$near" owner="faction.player" space="player.sector" multiple="true" />
+          <do_for_each name="$s" in="$near">
+            <run_actions ref="Usable" result="$ok">
+              <param name="s" value="$s" />
+            </run_actions>
+            <do_if value="$ok and (not $best or $s.distanceto.{$where} lt $best.distanceto.{$where})">
+              <set_value name="$best" exact="$s" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="not $best">
+          <find_ship name="$all" owner="faction.player" space="player.galaxy" multiple="true" recursive="true" />
+          <do_for_each name="$s" in="$all">
+            <do_if value="not $best">
+              <run_actions ref="Usable" result="$ok">
+                <param name="s" value="$s" />
+              </run_actions>
+              <do_if value="$ok">
+                <set_value name="$best" exact="$s" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <return value="$best" />
+      </actions>
+    </library>
+
+    <library name="Usable" purpose="run_actions">
+      <params>
+        <param name="s" />
+      </params>
+      <actions>
+        <set_value name="$real" exact="$s.isclass.{class.ship_s} or $s.isclass.{class.ship_m} or $s.isclass.{class.ship_l} or $s.isclass.{class.ship_xl}" />
+        <set_value name="$parked" exact="md.X4Online_Authority.Globals.$parkedShip? and md.X4Online_Authority.Globals.$parkedShip.{$s}?" />
+        <return value="$s.isoperational and $real and not $s.isclass.{class.spacesuit} and not $parked and $s != player.spacesuit and $s != @Globals.$dying and $s.hullpercentage gt 5" />
+      </actions>
+    </library>
+
+  </cues>
+</mdscript>

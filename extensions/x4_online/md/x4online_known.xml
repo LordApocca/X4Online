@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Known" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$known?">
+          <set_value name="Globals.$known" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $sent = 0, $got = 0 ]" />
+        </do_if>
+        <do_if value="not Globals.$sentKeys?">
+          <set_value name="Globals.$sentKeys" exact="table[]" />
+        </do_if>
+        <do_if value="not Globals.$fog?">
+          <set_value name="Globals.$fog" exact="table[]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="Globals.$sentKeys" exact="table[]" />
+        <remove_value name="Globals.$fogLast" />
+      </actions>
+    </cue>
+
+    <library name="Known_Now" purpose="run_actions">
+      <actions>
+        <set_value name="$t" exact="table[]" />
+        <find_sector name="$secs" space="player.galaxy" knownto="faction.player" multiple="true" />
+        <do_for_each name="$s" in="$secs">
+          <set_value name="$t.{'$z' + $s.macro.id}" exact="$s" />
+        </do_for_each>
+        <find_station name="$sts" space="player.galaxy" knownto="faction.player" checkoperational="false" multiple="true" />
+        <do_for_each name="$s" in="$sts">
+          <set_value name="$t.{'$s' + $s.idcode + $s.macro.id}" exact="$s" />
+        </do_for_each>
+        <find_gate name="$gs" space="player.galaxy" knownto="faction.player" multiple="true" />
+        <do_for_each name="$g" in="$gs">
+          <do_if value="@$g.sector and @$g.destination.sector">
+            <set_value name="$t.{'$g' + $g.sector.macro.id + '>' + $g.destination.sector.macro.id}" exact="$g" />
+          </do_if>
+        </do_for_each>
+        <run_actions ref="Vaults" result="$vv" />
+        <do_for_each name="$e" in="$vv">
+          <do_if value="$e.{2}.isunlocked">
+            <set_value name="$t.{'$v' + $e.{1}}" exact="$e.{2}" />
+          </do_if>
+          <do_elseif value="not $e.{2}.islocked">
+            <set_value name="$t.{'$w' + $e.{1}}" exact="$e.{2}" />
+          </do_elseif>
+        </do_for_each>
+        <return value="$t" />
+      </actions>
+    </library>
+
+    <library name="Vaults" purpose="run_actions">
+      <actions>
+        <set_value name="$l" exact="[]" />
+        <find_object name="$vs" space="player.galaxy" class="class.datavault" multiple="true" />
+        <do_for_each name="$v" in="$vs">
+          <do_if value="@$v.sector">
+            <create_position name="$p" space="$v.sector" object="$v" />
+            <append_to_list name="$l" exact="['%s|%s|%s|%s'.[$v.sector.macro.id, $v.macro.id, ($p.x / 1m)i, ($p.z / 1m)i], $v]" />
+          </do_if>
+        </do_for_each>
+        <return value="$l" />
+      </actions>
+    </library>
+
+    <library name="All_Objects" purpose="run_actions">
+      <actions>
+        <set_value name="$t" exact="table[]" />
+        <find_sector name="$secs" space="player.galaxy" multiple="true" />
+        <do_for_each name="$s" in="$secs">
+          <set_value name="$t.{'$z' + $s.macro.id}" exact="$s" />
+        </do_for_each>
+        <find_station name="$sts" space="player.galaxy" checkoperational="false" multiple="true" />
+        <do_for_each name="$s" in="$sts">
+          <set_value name="$t.{'$s' + $s.idcode + $s.macro.id}" exact="$s" />
+        </do_for_each>
+        <find_gate name="$gs" space="player.galaxy" multiple="true" />
+        <do_for_each name="$g" in="$gs">
+          <do_if value="@$g.sector and @$g.destination.sector">
+            <set_value name="$t.{'$g' + $g.sector.macro.id + '>' + $g.destination.sector.macro.id}" exact="$g" />
+          </do_if>
+        </do_for_each>
+        <return value="$t" />
+      </actions>
+    </library>
+
+    <library name="Apply" purpose="run_actions">
+      <params>
+        <param name="want" />
+        <param name="home" />
+        <param name="fog" default="null" />
+      </params>
+      <actions>
+        <set_value name="$w" exact="$want" />
+        <do_if value="not $w">
+          <set_value name="$w" exact="table[]" />
+          <do_if value="@$home.sector">
+            <set_value name="$hs" exact="$home.sector" />
+            <set_value name="$w.{'$z' + $hs.macro.id}" exact="1" />
+            <find_station name="$sts" space="$hs" checkoperational="false" multiple="true" />
+            <do_for_each name="$s" in="$sts">
+              <set_value name="$w.{'$s' + $s.idcode + $s.macro.id}" exact="1" />
+            </do_for_each>
+            <find_gate name="$gs" space="$hs" multiple="true" />
+            <do_for_each name="$g" in="$gs">
+              <do_if value="@$g.destination.sector">
+                <set_value name="$w.{'$g' + $hs.macro.id + '>' + $g.destination.sector.macro.id}" exact="1" />
+              </do_if>
+            </do_for_each>
+          </do_if>
+        </do_if>
+        <run_actions ref="All_Objects" result="$all" />
+        <set_value name="$on" exact="0" />
+        <set_value name="$off" exact="0" />
+        <do_for_each name="$k" valuename="$x" in="$all">
+          <set_value name="$in" exact="$w.{$k}?" />
+          <do_if value="$in and not $x.isknown">
+            <set_known object="$x" known="true" />
+            <set_value name="$on" operation="add" />
+          </do_if>
+          <do_elseif value="not $in and $x.isknown">
+            <set_known object="$x" known="false" />
+            <set_value name="$off" operation="add" />
+          </do_elseif>
+        </do_for_each>
+        <set_value name="$vaults" exact="0" />
+        <run_actions ref="Vaults" result="$vv" />
+        <do_for_each name="$e" in="$vv">
+          <set_value name="$x" exact="$e.{2}" />
+          <do_if value="$w.{'$v' + $e.{1}}?">
+            <do_if value="not $x.isunlocked">
+              <set_object_unlock_state object="$x" state="unlocked" />
+              <set_value name="$vaults" operation="add" />
+            </do_if>
+          </do_if>
+          <do_elseif value="$w.{'$w' + $e.{1}}?">
+            <do_if value="$x.isunlocked or $x.islocked">
+              <set_object_unlock_state object="$x" state="partial_unlock" />
+              <set_value name="$vaults" operation="add" />
+            </do_if>
+          </do_elseif>
+          <do_elseif value="not $x.islocked">
+            <set_object_unlock_state object="$x" state="locked" />
+            <set_value name="$vaults" operation="add" />
+          </do_elseif>
+        </do_for_each>
+        <set_value name="$cleared" exact="0" />
+        <do_for_each name="$e" in="if $fog then $fog else []">
+          <run_actions ref="md.X4Online_Authority.Sector_Of" result="$fs">
+            <param name="id" value="$e.{1}" />
+          </run_actions>
+          <do_if value="$fs">
+            <clear_fog_of_war sector="$fs" range="30km">
+              <position x="($e.{2})km" y="($e.{3})km" z="($e.{4})km" />
+            </clear_fog_of_war>
+            <set_value name="$cleared" operation="add" />
+          </do_if>
+        </do_for_each>
+        <set_value name="Globals.$sentKeys" exact="$w.clone" />
+        <set_value name="Globals.$stats.$applied" exact="table[ $on = $on, $off = $off, $want = $w.keys.count, $all = $all.keys.count, $new = not $want, $fog = $cleared, $vaults = $vaults ]" />
+        <debug_text text="'[X4Online] known: the map of this player: %s known (%s made known, %s made unknown, of %s; %s data vaults changed)%s'.[$w.keys.count, $on, $off, $all.keys.count, $vaults, if not $want then ', a new player: the starting sector' else '']" filter="general" />
+      </actions>
+    </library>
+
+    <cue name="Send_Known" instantiate="true" checkinterval="15s">
+      <conditions>
+        <check_value value="md.X4Online.Globals.$role? and @md.X4Online.Globals.$role == 'joiner' and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot" />
+      </conditions>
+      <actions>
+        <run_actions ref="Known_Now" result="$now" />
+        <set_value name="$new" exact="[]" />
+        <do_for_each name="$k" in="$now.keys.list">
+          <do_if value="not Globals.$sentKeys.{$k}? and $new.count lt global.$X4O_Rate.$knownCap">
+            <append_to_list name="$new" exact="$k" />
+            <set_value name="Globals.$sentKeys.{$k}" exact="player.age" />
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$k" in="$now.keys.list">
+          <do_if value="$new.count lt global.$X4O_Rate.$knownCap and Globals.$sentKeys.{$k} lt @global.$X4O_ResendAt">
+            <append_to_list name="$new" exact="$k" />
+            <set_value name="Globals.$sentKeys.{$k}" exact="player.age" />
+          </do_if>
+        </do_for_each>
+        <set_value name="$fp" exact="[]" />
+        <set_value name="$s" exact="player.occupiedship" />
+        <do_if value="@$s.sector">
+          <set_value name="$p" exact="$s.relativeposition.{$s.sector}" />
+          <set_value name="$l" exact="@Globals.$fogLast" />
+          <set_value name="$go" exact="not $l or @$l.$sec != $s.sector" />
+          <do_if value="not $go">
+            <set_value name="$go" exact="position.[$p.x - $l.$p.x, $p.y - $l.$p.y, $p.z - $l.$p.z].length gt 10km" />
+          </do_if>
+          <do_if value="$go">
+            <set_value name="Globals.$fogLast" exact="table[ $sec = $s.sector, $p = $p ]" />
+            <append_to_list name="$fp" exact="[$s.sector.macro.id, $p.x / 1km, $p.y / 1km, $p.z / 1km]" />
+          </do_if>
+        </do_if>
+        <do_if value="$new.count gt 0 or $fp.count gt 0">
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 1, $channel = 'kn', $data = table[ $k = $new, $f = $fp ] ]" />
+          <set_value name="Globals.$stats.$sent" exact="Globals.$stats.$sent + $new.count" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Kn" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'kn' and @md.X4Online.Globals.$role == 'host'" />
+      </conditions>
+      <actions>
+        <set_value name="$key" exact="'$' + event.param.$from" />
+        <do_if value="not Globals.$known.{$key}?">
+          <set_value name="Globals.$known.{$key}" exact="table[]" />
+        </do_if>
+        <set_value name="$keys" exact="if typeof @event.param.$data.$k == datatype.list then event.param.$data.$k else []" />
+        <do_for_each name="$k" in="$keys">
+          <set_value name="Globals.$known.{$key}.{$k}" exact="1" />
+        </do_for_each>
+        <set_value name="Globals.$stats.$got" exact="Globals.$stats.$got + $keys.count" />
+        <do_if value="not Globals.$fog.{$key}?">
+          <set_value name="Globals.$fog.{$key}" exact="[]" />
+        </do_if>
+        <do_for_each name="$e" in="if typeof @event.param.$data.$f == datatype.list then event.param.$data.$f else []">
+          <do_if value="Globals.$fog.{$key}.count lt 3000">
+            <append_to_list name="Globals.$fog.{$key}" exact="$e" />
+            <set_value name="Globals.$stats.$fogGot" exact="@Globals.$stats.$fogGot + 1" />
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

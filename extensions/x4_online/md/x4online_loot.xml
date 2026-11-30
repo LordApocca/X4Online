@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Loot" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <run_actions ref="Ensure" />
+      </actions>
+    </cue>
+
+    <library name="Ensure" purpose="run_actions">
+      <actions>
+        <do_if value="not Globals.$stats?">
+          <set_value name="Globals.$stats" exact="table[ $gone = 0, $sent = 0, $removed = 0 ]" />
+        </do_if>
+        <do_if value="not Globals.$seen?">
+          <set_value name="Globals.$seen" exact="table[]" />
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="Loot_In" purpose="run_actions">
+      <params>
+        <param name="sec" />
+      </params>
+      <actions>
+        <find_object name="$a" class="class.lockbox" space="$sec" multiple="true" />
+        <find_object name="$b" class="class.collectablewares" space="$sec" multiple="true" />
+        <do_for_each name="$x" in="$b">
+          <append_to_list name="$a" exact="$x" />
+        </do_for_each>
+        <return value="$a" />
+      </actions>
+    </library>
+
+    <cue name="On_Load" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Lists_Ready" />
+        <check_value value="event.param == 'event_game_loaded'" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$seen" exact="table[]" />
+      </actions>
+    </cue>
+
+    <cue name="Loot_Tick" instantiate="true" checkinterval="3s">
+      <conditions>
+        <check_value value="@md.X4Online.Globals.$role == 'host' or (@md.X4Online.Globals.$role == 'joiner' and md.X4Online_Join.Globals.$view? and md.X4Online_Join.Globals.$view == md.X4Online.Globals.$slot)" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <set_value name="$e" exact="[]" />
+        <set_value name="$keep" exact="table[]" />
+        <set_value name="$rm" exact="@md.X4Online_Kills.Globals.$rm" />
+        <do_for_each name="$o" valuename="$d" in="Globals.$seen">
+          <do_if value="@$o.exists">
+            <set_value name="$keep.{$o}" exact="$d" />
+          </do_if>
+          <do_elseif value="typeof $rm == datatype.table and $rm.{$o}?">
+            <set_value name="Globals.$stats.$echo" exact="@Globals.$stats.$echo + 1" />
+          </do_elseif>
+          <do_else>
+            <append_to_list name="$e" exact="$d" />
+            <set_value name="Globals.$stats.$gone" operation="add" />
+          </do_else>
+        </do_for_each>
+        <set_value name="$spaces" exact="[]" />
+        <do_if value="md.X4Online.Globals.$role == 'host'">
+          <do_if value="@player.sector.exists">
+            <append_to_list name="$spaces" exact="player.sector" />
+          </do_if>
+          <set_value name="$auth" exact="md.X4Online_Authority.Globals" />
+          <do_for_each name="$sk" valuename="$slots" in="@$auth.$present">
+            <do_if value="$auth.$ownerId.{$sk}?">
+              <run_actions ref="md.X4Online_Authority.Sector_Of" result="$sec">
+                <param name="id" value="$auth.$ownerId.{$sk}" />
+              </run_actions>
+              <do_if value="@$sec.exists and $spaces.indexof.{$sec} == 0">
+                <append_to_list name="$spaces" exact="$sec" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+          <do_if value="typeof @md.X4Online_Drift.Globals.$sectors != datatype.list">
+            <find_sector name="$allSec" space="player.galaxy" multiple="true" />
+            <set_value name="md.X4Online_Drift.Globals.$sectors" exact="$allSec" />
+          </do_if>
+          <set_value name="$allSec" exact="md.X4Online_Drift.Globals.$sectors" />
+          <do_all exact="[global.$X4O_Rate.$lootSectors, $allSec.count].min">
+            <set_value name="Globals.$cur" exact="if @Globals.$cur ge $allSec.count then 1 else @Globals.$cur + 1" />
+            <set_value name="$sec" exact="$allSec.{Globals.$cur}" />
+            <do_if value="@$sec.exists and $spaces.indexof.{$sec} == 0">
+              <append_to_list name="$spaces" exact="$sec" />
+            </do_if>
+          </do_all>
+        </do_if>
+        <do_else>
+          <do_if value="@player.sector.exists">
+            <append_to_list name="$spaces" exact="player.sector" />
+          </do_if>
+          <do_if value="md.X4Online_Drift.Globals.$mine?">
+            <do_for_each name="$k" valuename="$sec" in="md.X4Online_Drift.Globals.$mine">
+              <do_if value="@$sec.exists and $spaces.indexof.{$sec} == 0">
+                <append_to_list name="$spaces" exact="$sec" />
+              </do_if>
+            </do_for_each>
+          </do_if>
+        </do_else>
+        <set_value name="$runs" exact="table[]" />
+        <do_for_each name="$sp" in="$spaces">
+          <run_actions ref="Loot_In" result="$all">
+            <param name="sec" value="$sp" />
+          </run_actions>
+          <do_for_each name="$o" in="$all">
+            <do_if value="not $keep.{$o}? and @$o.sector.exists">
+              <set_value name="$sec" exact="$o.sector" />
+              <do_if value="not $runs.{$sec}?">
+                <run_actions ref="md.X4Online_Wrecks.Runs" result="$r">
+                  <param name="sec" value="$sec" />
+                </run_actions>
+                <set_value name="$runs.{$sec}" exact="$r or $sec == @player.sector" />
+              </do_if>
+              <do_if value="$runs.{$sec}">
+                <set_value name="$p" exact="$o.relativeposition.{$sec}" />
+                <set_value name="$keep.{$o}" exact="[$sec.macro.id, $o.macro.id, $p.x / 1m, $p.y / 1m, $p.z / 1m]" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+        </do_for_each>
+        <set_value name="Globals.$seen" exact="$keep" />
+        <do_if value="$e.count gt 0">
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'lgone', $data = table[ $e = $e ] ]" />
+          <set_value name="Globals.$stats.$sent" operation="add" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Lgone" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="event.param.$channel == 'lgone' and (@md.X4Online.Globals.$role == 'host' or @md.X4Online.Globals.$role == 'joiner')" />
+      </conditions>
+      <actions>
+        <run_actions ref="Ensure" />
+        <do_for_each name="$d" in="event.param.$data.$e">
+          <run_actions ref="md.X4Online_Authority.Sector_Of" result="$sec">
+            <param name="id" value="$d.{1}" />
+          </run_actions>
+          <do_if value="$sec">
+            <run_actions ref="Loot_In" result="$all">
+              <param name="sec" value="$sec" />
+            </run_actions>
+            <set_value name="$hit" exact="null" />
+            <do_for_each name="$o" in="$all">
+              <do_if value="not $hit and $o.macro.id == $d.{2}">
+                <set_value name="$p" exact="$o.relativeposition.{$sec}" />
+                <do_if value="($p.x / 1m - $d.{3}) * ($p.x / 1m - $d.{3}) + ($p.y / 1m - $d.{4}) * ($p.y / 1m - $d.{4}) + ($p.z / 1m - $d.{5}) * ($p.z / 1m - $d.{5}) lt 10000">
+                  <set_value name="$hit" exact="$o" />
+                </do_if>
+              </do_if>
+            </do_for_each>
+            <do_if value="$hit">
+              <do_if value="Globals.$seen.{$hit}?">
+                <remove_value name="Globals.$seen.{$hit}" />
+              </do_if>
+              <run_actions ref="md.X4Online_Kills.Removing">
+                <param name="o" value="$hit" />
+              </run_actions>
+              <destroy_object object="$hit" explosion="false" />
+              <set_value name="Globals.$stats.$removed" operation="add" />
+            </do_if>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

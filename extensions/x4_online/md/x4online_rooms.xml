@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<mdscript name="X4Online_Rooms" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <cue name="Globals">
+      <actions>
+        <set_value name="Globals.$on" exact="true" />
+        <set_value name="Globals.$rs" exact="table[]" />
+        <set_value name="Globals.$ids" exact="table[]" />
+        <set_value name="Globals.$standIn" exact="table[]" />
+        <set_value name="Globals.$seq" exact="0" />
+        <set_value name="Globals.$stats" exact="table[ $out = 0, $in = 0, $made = 0, $placed = 0, $walks = 0, $hidden = 0, $removed = 0 ]" />
+      </actions>
+    </cue>
+
+    <library name="Is_Passer" purpose="run_actions">
+      <params>
+        <param name="n" />
+      </params>
+      <actions>
+        <set_value name="$ok" exact="@$n.exists and $n != player.entity and @$n.istemporary and not @$n.ismissionactor and not @$n.iscontrolentity" />
+        <do_if value="$ok">
+          <do_for_each name="$k" valuename="$a" in="@md.X4Online_Avatars.Globals.$av">
+            <do_if value="@$a.$actor == $n">
+              <set_value name="$ok" exact="false" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <return value="$ok and not Globals.$standIn.{$n}?" />
+      </actions>
+    </library>
+
+    <library name="Runner_Of" purpose="run_actions">
+      <params>
+        <param name="st" />
+      </params>
+      <actions>
+        <run_actions ref="md.X4Online_Authority.Sector_Runner" result="$r">
+          <param name="sec" value="@$st.sector" />
+        </run_actions>
+        <return value="$r" />
+      </actions>
+    </library>
+
+    <cue name="Send_Tick" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="@Globals.$on and @md.X4Online.Globals.$role and md.X4Online.Globals.$role != 'none' and @md.X4Online.Globals.$slot gt 0 and not @player.occupiedship.isclass.spacesuit and (@player.container.isclass.station or @player.container.isclass.ship) and @player.room.exists" />
+      </conditions>
+      <actions>
+        <set_value name="$st" exact="player.container" />
+        <set_value name="$room" exact="player.room" />
+        <run_actions ref="Runner_Of" result="$runner">
+          <param name="st" value="$st" />
+        </run_actions>
+        <set_value name="$with" exact="false" />
+        <do_for_each name="$k" valuename="$a" in="@md.X4Online_Avatars.Globals.$av">
+          <do_if value="@$a.$actor.exists and @$a.$actor.room == $room">
+            <set_value name="$with" exact="true" />
+          </do_if>
+        </do_for_each>
+        <do_if value="$runner == md.X4Online.Globals.$slot and $with">
+          <run_actions ref="md.X4Online_Docking.Key_Shown" result="$k">
+            <param name="c" value="$st" />
+          </run_actions>
+          <find_object_component name="$npcs" object="$room" class="class.npc" multiple="true" />
+          <set_value name="$e" exact="[]" />
+          <do_for_each name="$n" in="$npcs">
+            <do_if value="$e.count lt 24">
+              <run_actions ref="Is_Passer" result="$ok">
+                <param name="n" value="$n" />
+              </run_actions>
+              <set_value name="$p" exact="if $ok then @$n.relativeposition.{$room} else null" />
+              <do_if value="$ok and $p">
+                <do_if value="not Globals.$ids.{$n}?">
+                  <set_value name="Globals.$seq" operation="add" />
+                  <set_value name="Globals.$ids.{$n}" exact="Globals.$seq" />
+                </do_if>
+                <set_value name="$r" exact="@$n.relativerotation.{$room}" />
+                <set_value name="$seed" exact="@$n.seed" />
+                <set_value name="$s2" exact="if $seed then $seed % 67108864 else 0" />
+                <set_value name="$s1" exact="if $seed then ($seed - $s2) / 67108864 else 0" />
+                <append_to_list name="$e" exact="table[ $i = Globals.$ids.{$n}, $m = $n.macro.id, $s1 = $s1, $s2 = $s2, $p = [$p.x / 1m, $p.y / 1m, $p.z / 1m], $yaw = if $r then $r.yaw / 1deg else 0 ]" />
+              </do_if>
+            </do_if>
+          </do_for_each>
+          <do_if value="Globals.$ids.keys.count gt 200">
+            <do_for_each name="$n" valuename="$v" in="Globals.$ids.clone">
+              <do_if value="not @$n.exists">
+                <remove_value name="Globals.$ids.{$n}" />
+              </do_if>
+            </do_for_each>
+          </do_if>
+          <signal_cue_instantly cue="md.X4Online.Net_Send" param="table[ $to = 'all', $channel = 'rn', $data = table[ $k = $k, $c = $st.idcode, $m = $st.macro.id, $room = $room.macro.id, $e = $e ] ]" />
+          <set_value name="Globals.$stats.$out" operation="add" />
+          <set_value name="Globals.$lastOut" exact="table[ $n = $e.count, $st = $st, $room = $room.macro.id, $t = player.age ]" />
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="On_Rn" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.X4Online.On_Net" />
+        <check_value value="@Globals.$on and event.param.$channel == 'rn' and typeof @event.param.$data == datatype.table" />
+      </conditions>
+      <actions>
+        <set_value name="Globals.$stats.$in" operation="add" />
+        <set_value name="$d" exact="event.param.$data" />
+        <set_value name="$key" exact="'$' + event.param.$from" />
+        <run_actions ref="md.X4Online_Docking.Find_Shown" result="$st">
+          <param name="k" value="@$d.$k" />
+          <param name="c" value="@$d.$c" />
+          <param name="m" value="@$d.$m" />
+        </run_actions>
+        <set_value name="$here" exact="@$st.exists and not @player.occupiedship.isclass.spacesuit and player.container == $st and @player.room.exists and player.room.macro.id == @$d.$room and typeof @$d.$e == datatype.list" />
+        <do_if value="not $here">
+          <run_actions ref="Remove">
+            <param name="key" value="$key" />
+          </run_actions>
+        </do_if>
+        <do_else>
+          <set_value name="$room" exact="player.room" />
+          <set_value name="$r" exact="@Globals.$rs.{$key}" />
+          <do_if value="not $r or @$r.$room != $room">
+            <run_actions ref="Remove">
+              <param name="key" value="$key" />
+            </run_actions>
+            <set_value name="$r" exact="table[ $sh = table[], $pos = table[] ]" />
+            <set_value name="Globals.$rs.{$key}" exact="$r" />
+          </do_if>
+          <set_value name="$r.$at" exact="player.age" />
+          <set_value name="$r.$st" exact="$st" />
+          <set_value name="$r.$room" exact="$room" />
+          <set_value name="$r.$n" exact="$d.$e.count" />
+          <find_object_component name="$npcs" object="$room" class="class.npc" multiple="true" />
+          <do_for_each name="$n" in="$npcs">
+            <run_actions ref="Is_Passer" result="$ok">
+              <param name="n" value="$n" />
+            </run_actions>
+            <do_if value="$ok">
+              <remove_actor_from_room actor="$n" destroy="true" />
+              <set_value name="Globals.$stats.$hidden" operation="add" />
+            </do_if>
+          </do_for_each>
+          <set_value name="$keep" exact="table[]" />
+          <do_for_each name="$x" in="$d.$e">
+            <set_value name="$ik" exact="'$' + @$x.$i" />
+            <set_value name="$keep.{$ik}" exact="true" />
+            <set_value name="$px" exact="(@$x.$p.{1})m" />
+            <set_value name="$py" exact="(@$x.$p.{2})m" />
+            <set_value name="$pz" exact="(@$x.$p.{3})m" />
+            <set_value name="$r.$pos.{$ik}" exact="position.[$px, $py, $pz]" />
+            <set_value name="$a" exact="@$r.$sh.{$ik}" />
+            <set_value name="$new" exact="not $a or (Globals.$standIn.{$a}? and Globals.$standIn.{$a} == 2 and not $a.exists)" />
+            <do_if value="$new">
+              <set_value name="$a" exact="null" />
+              <set_value name="$cm" exact="if @$x.$m then @macro.{$x.$m} else null" />
+              <do_if value="@$cm.isclass.npc">
+                <create_cue_actor cue="Globals" name="$a" macro="$cm" seed="(if @$x.$s1 then $x.$s1 else 0)L * 67108864L + (if @$x.$s2 then $x.$s2 else 0)L" />
+              </do_if>
+              <do_if value="not $a">
+                <create_cue_actor cue="Globals" name="$a">
+                  <select faction="faction.argon" tags="tag.crew" />
+                </create_cue_actor>
+              </do_if>
+              <do_if value="$a">
+                <set_value name="$r.$sh.{$ik}" exact="$a" />
+                <set_value name="Globals.$standIn.{$a}" exact="true" />
+                <set_value name="Globals.$stats.$made" operation="add" />
+              </do_if>
+            </do_if>
+            <do_if value="$a">
+              <set_value name="$gap" exact="if $new or not @$a.exists or @$a.room != $room then -1m else $a.distanceto.[$room, position.[$px, $py, $pz]]" />
+              <do_if value="$gap lt 0m or $gap gt 4m">
+                <add_actor_to_room actor="$a" object="$room" triggeranimation="false">
+                  <position x="$px" y="$py" z="$pz" />
+                  <rotation yaw="(@$x.$yaw)deg" pitch="0deg" roll="0deg" />
+                </add_actor_to_room>
+                <set_value name="Globals.$standIn.{$a}" exact="2" />
+                <set_value name="Globals.$stats.$placed" operation="add" />
+              </do_if>
+              <do_elseif value="$gap gt 0.5m">
+                <start_actor_walk actor="$a" target="$room" speed="[@$a.walkspeed, 1.4].max" triggeranimation="false">
+                  <position value="position.[$px, $py, $pz]" />
+                  <rotation yaw="(@$x.$yaw)deg" pitch="0deg" roll="0deg" />
+                </start_actor_walk>
+                <set_value name="Globals.$stats.$walks" operation="add" />
+              </do_elseif>
+            </do_if>
+          </do_for_each>
+          <do_for_each name="$ik" valuename="$a" in="$r.$sh.clone">
+            <do_if value="not $keep.{$ik}?">
+              <do_if value="@$a.exists">
+                <remove_actor_from_room actor="$a" destroy="true" />
+              </do_if>
+              <do_if value="$a and Globals.$standIn.{$a}?">
+                <remove_value name="Globals.$standIn.{$a}" />
+              </do_if>
+              <remove_value name="$r.$sh.{$ik}" />
+              <remove_value name="$r.$pos.{$ik}" />
+              <set_value name="Globals.$stats.$removed" operation="add" />
+            </do_if>
+          </do_for_each>
+        </do_else>
+      </actions>
+    </cue>
+
+    <library name="Remove" purpose="run_actions">
+      <params>
+        <param name="key" />
+      </params>
+      <actions>
+        <set_value name="$r" exact="@Globals.$rs.{$key}" />
+        <do_if value="typeof @$r.$sh == datatype.table">
+          <do_for_each name="$ik" valuename="$a" in="$r.$sh">
+            <do_if value="@$a.exists">
+              <remove_actor_from_room actor="$a" destroy="true" />
+              <set_value name="Globals.$stats.$removed" operation="add" />
+            </do_if>
+            <do_if value="$a and Globals.$standIn.{$a}?">
+              <remove_value name="Globals.$standIn.{$a}" />
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="Globals.$rs.{$key}?">
+          <remove_value name="Globals.$rs.{$key}" />
+        </do_if>
+      </actions>
+    </library>
+
+    <cue name="Rooms_Idle" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="Globals.$rs.keys.count gt 0" />
+      </conditions>
+      <actions>
+        <do_for_each name="$key" valuename="$r" in="Globals.$rs.clone">
+          <do_if value="not @$r.$at or player.age gt $r.$at + global.$X4O_Rate.$roomSilence or @player.room != @$r.$room or not (@md.X4Online.Globals.$role and md.X4Online.Globals.$role != 'none')">
+            <run_actions ref="Remove">
+              <param name="key" value="$key" />
+            </run_actions>
+          </do_if>
+        </do_for_each>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>
