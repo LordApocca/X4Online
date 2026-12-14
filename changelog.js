@@ -1,6 +1,27 @@
 'use strict';
 const X4O_CHANGELOG = [
   {
+    version: '0.2.4', date: '2026-12-14',
+    title: 'Rejoining & Synchronization',
+    changes: [
+      { kind: 'mod', text: 'Fixed the Property Owned tab failing to open.' },
+      { kind: 'mod', text: 'Fixed returning players inheriting the host’s faction standings or losing their explored map.' },
+      { kind: 'mod', text: 'Fixed ships docked on carriers becoming misplaced after rejoining.' },
+      { kind: 'mod', text: 'Fixed kill rewards and reputation gains being awarded to the wrong player.' },
+      { kind: 'mod', text: 'Improved ship movement and positioning during multiplayer battles.' },
+      { kind: 'mod', text: 'Fixed destroyed NPC ships repeatedly reappearing.' },
+      { kind: 'mod', text: 'Fixed NPC traders getting stuck in docking loops.' },
+      { kind: 'mod', text: 'Improved synchronization of ship cargo, crew, fleet assignments and station prices.' },
+      { kind: 'mod', text: 'Fixed several issues involving abandoned ships, wrecks and loot drops.' },
+      { kind: 'app', text: 'Fixed the app incorrectly reporting that the X4 Online mod was disabled.' },
+      { kind: 'app', text: 'Improved connection reliability when joining and rejoining sessions.' },
+      { kind: 'app', text: 'Fixed save preparation issues that could prevent players from rejoining.' },
+      { kind: 'app', text: 'Added safeguards against corrupted multiplayer save transfers.' },
+      { kind: 'app', text: 'Improved recovery of player progress following unexpected disconnections.' },
+      { kind: 'app', text: 'Improved diagnostic logging.' },
+    ],
+  },
+  {
     version: '0.2.3', date: '2026-12-04',
     title: 'In-game Chat',
     changes: [
